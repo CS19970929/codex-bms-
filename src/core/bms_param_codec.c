@@ -47,6 +47,36 @@ static uint32_t BmsParam_GetU32Words(const uint16_t *page_words, uint16_t index_
     return (uint32_t)page_words[index_l] | ((uint32_t)page_words[index_l + 1U] << 16);
 }
 
+static bool BmsParam_ValidateOther(const uint16_t *page_words)
+{
+    const uint16_t sleep_poll_ms = page_words[BMS_OTHER_IDX_SLEEP_POLL_MS];
+    const uint16_t sleep_wake_window_ms = page_words[BMS_OTHER_IDX_SLEEP_WAKE_WINDOW_MS];
+
+    if ((sleep_poll_ms != 0U) && (sleep_poll_ms < 500U))
+    {
+        return false;
+    }
+
+    if (sleep_poll_ms > 60000U)
+    {
+        return false;
+    }
+
+    if (sleep_wake_window_ms > 10000U)
+    {
+        return false;
+    }
+
+    if ((sleep_poll_ms != 0U) &&
+        (sleep_wake_window_ms != 0U) &&
+        (sleep_wake_window_ms >= sleep_poll_ms))
+    {
+        return false;
+    }
+
+    return true;
+}
+
 void BmsParam_EncodeProtect(const BmsConfig *cfg, uint16_t *page_words, uint16_t word_count)
 {
     if ((cfg == 0) || (page_words == 0) || (word_count < BMS_PARAM_PROTECT_WORDS))
@@ -142,6 +172,11 @@ bool BmsParam_DecodeOther(BmsConfig *cfg, uint16_t start_offset, const uint16_t 
         {
             page[start_offset + i] = values[i];
         }
+    }
+
+    if (!BmsParam_ValidateOther(page))
+    {
+        return false;
     }
 
     cfg->balance_start_mv = page[BMS_OTHER_IDX_BAL_START];

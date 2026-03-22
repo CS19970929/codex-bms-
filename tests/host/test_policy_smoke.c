@@ -336,6 +336,7 @@ static void Test_ParamCodecShouldRoundTripSleepStrategy(void)
     BmsConfig cfg = BMS_DEFAULT_CONFIG;
     uint16_t page[BMS_PARAM_OTHER_WORDS];
     const uint16_t values[] = { 4200U, 1300U };
+    const uint16_t invalid_values[] = { 300U, 500U };
 
     memset(page, 0, sizeof(page));
     BmsParam_EncodeOther(&cfg, page, BMS_PARAM_OTHER_WORDS);
@@ -345,6 +346,7 @@ static void Test_ParamCodecShouldRoundTripSleepStrategy(void)
     assert(BmsParam_DecodeOther(&cfg, 12U, values, 2U));
     assert(cfg.sleep_poll_interval_ms == 4200U);
     assert(cfg.sleep_wake_window_ms == 1300U);
+    assert(!BmsParam_DecodeOther(&cfg, 12U, invalid_values, 2U));
 }
 
 static void Test_FaultSeverityShouldClassify(void)
@@ -605,6 +607,30 @@ static void Test_SciShouldHandleControlCommands(void)
     assert(BmsProtocolSci_IsControlCommand(0x1000U));
     assert(BmsProtocolSci_IsControlCommand(0x1100U));
     assert(BmsProtocolSci_IsControlCommand(0xFFFDU));
+}
+
+static void Test_SciShouldWriteLowPowerParams(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    uint16_t values[2];
+    BmsSciWriteRequest req;
+
+    memset(&ctx, 0, sizeof(ctx));
+    values[0] = 4500U;
+    values[1] = 1200U;
+    req.start_addr = (uint16_t)(BMS_SCI_ADDR_RW_OTHER + 12U);
+    req.reg_count = 2U;
+    req.buffer = values;
+    assert(BmsProtocolSci_Write(&ctx, &cfg, &req));
+    assert(cfg.sleep_poll_interval_ms == 4500U);
+    assert(cfg.sleep_wake_window_ms == 1200U);
+
+    values[0] = 400U;
+    values[1] = 500U;
+    assert(!BmsProtocolSci_Write(&ctx, &cfg, &req));
+    assert(cfg.sleep_poll_interval_ms == 4500U);
+    assert(cfg.sleep_wake_window_ms == 1200U);
 }
 
 static void Test_CommShouldDispatchSciFrames(void)
@@ -868,6 +894,7 @@ int main(void)
     Test_SciShouldReportAccess();
     Test_SciShouldReadIdentityBlocks();
     Test_SciShouldHandleControlCommands();
+    Test_SciShouldWriteLowPowerParams();
     Test_CommShouldDispatchSciFrames();
     Test_CommShouldReportSciExceptions();
     Test_CommShouldHandleSciBroadcastWriteWithoutResponse();
