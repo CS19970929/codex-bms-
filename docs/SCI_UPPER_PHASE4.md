@@ -42,6 +42,13 @@ LCD/概要页，当前已映射：
 
 - serial number words
 
+### `0xC008`
+
+事件记录页，当前已映射：
+
+- 最近事件队列的摘要
+- 每条事件占 `4 words`
+
 ### `0x2000`
 
 校准页，当前是模板占位：
@@ -61,6 +68,7 @@ LCD/概要页，当前已映射：
 
 - `BmsProtocolSci_GetAccess()`
 - `RO / RW / NONE` 访问分类
+- `0xFFF0 / 0xFFF1 / 0xFFF2` 按锚点返回整段 identity words
 
 当前策略：
 

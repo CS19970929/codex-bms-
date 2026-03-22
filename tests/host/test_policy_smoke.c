@@ -348,13 +348,44 @@ static void Test_SciShouldExposeExtendedPages(void)
     req.reg_count = 4U;
     assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
     assert(buffer[1] == 9600U);
+
+    req.start_addr = BMS_SCI_ADDR_EVENT_RECORD;
+    req.reg_count = 4U;
+    assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
+    assert(buffer[0] == BMS_EVENT_BOOT);
 }
 
 static void Test_SciShouldReportAccess(void)
 {
     assert(BmsProtocolSci_GetAccess(BMS_SCI_ADDR_RW_PROTECT) == BMS_SCI_ACCESS_RW);
     assert(BmsProtocolSci_GetAccess(BMS_SCI_ADDR_RO_LCD) == BMS_SCI_ACCESS_RO);
+    assert(BmsProtocolSci_GetAccess(BMS_SCI_ADDR_EVENT_RECORD) == BMS_SCI_ACCESS_RO);
     assert(BmsProtocolSci_GetAccess(0x1234U) == BMS_SCI_ACCESS_NONE);
+}
+
+static void Test_SciShouldReadIdentityBlocks(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    uint16_t buffer[8];
+    BmsSciReadRequest req;
+
+    memset(&ctx, 0, sizeof(ctx));
+    memset(buffer, 0, sizeof(buffer));
+
+    req.start_addr = BMS_SCI_ADDR_SN_SERIAL_NUM;
+    req.reg_count = 4U;
+    req.buffer = buffer;
+    assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
+    assert(buffer[0] != 0U);
+
+    req.start_addr = BMS_SCI_ADDR_SN_HARDWARE_VER;
+    assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
+    assert(buffer[0] != 0U);
+
+    req.start_addr = BMS_SCI_ADDR_SN_SOFTWARE_VER;
+    assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
+    assert(buffer[0] != 0U);
 }
 
 int main(void)
@@ -373,5 +404,6 @@ int main(void)
     Test_BalanceShouldLimitParallelCells();
     Test_SciShouldExposeExtendedPages();
     Test_SciShouldReportAccess();
+    Test_SciShouldReadIdentityBlocks();
     return 0;
 }

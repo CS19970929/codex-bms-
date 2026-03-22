@@ -100,6 +100,40 @@ static bool BmsProtocolSci_ReadSnPage(const BmsSciReadRequest *req)
     return true;
 }
 
+static bool BmsProtocolSci_ReadEventPage(const BmsSciReadRequest *req)
+{
+    uint16_t page[BMS_SCI_PAGE_EVENT_WORDS];
+    uint16_t i;
+
+    memset(page, 0, sizeof(page));
+
+    for (i = 0U; i < (BMS_SCI_PAGE_EVENT_WORDS / 4U); ++i)
+    {
+        BmsEventRecord record;
+        if (!BmsEventLog_GetLatest(i, &record))
+        {
+            break;
+        }
+
+        page[i * 4U] = (uint16_t)record.code;
+        page[(i * 4U) + 1U] = record.detail;
+        page[(i * 4U) + 2U] = (uint16_t)(record.value & 0xFFFFU);
+        page[(i * 4U) + 3U] = (uint16_t)(record.uptime_s & 0xFFFFU);
+    }
+
+    for (i = 0U; i < req->reg_count; ++i)
+    {
+        const uint16_t offset = (uint16_t)(BmsSciMap_EventOffset(req->start_addr) + i);
+        if (offset >= BMS_SCI_PAGE_EVENT_WORDS)
+        {
+            return false;
+        }
+        req->buffer[i] = page[offset];
+    }
+
+    return true;
+}
+
 static bool BmsProtocolSci_ReadRuntimePage(const BmsContext *ctx, const BmsSciReadRequest *req)
 {
     uint16_t runtime_page[BMS_SCI_PAGE_RUNTIME_WORDS];
@@ -288,30 +322,39 @@ static bool BmsProtocolSci_ReadCanAddPage(const BmsSciReadRequest *req)
 static bool BmsProtocolSci_ReadIdentityWord(uint16_t addr, const BmsSciReadRequest *req)
 {
     BmsIdentity identity;
+    const uint16_t *src_words = 0;
+    uint16_t word_count = 0U;
     uint16_t i;
 
     BmsIdentity_GetDefault(&identity);
 
-    for (i = 0U; i < req->reg_count; ++i)
+    switch (addr)
     {
-        const uint16_t cur_addr = (uint16_t)(addr + i);
-
-        switch (cur_addr)
-        {
-        case BMS_SCI_ADDR_SN_SERIAL_NUM:
-            req->buffer[i] = identity.serial_num_words[0];
-            break;
-        case BMS_SCI_ADDR_SN_HARDWARE_VER:
-            req->buffer[i] = identity.hardware_ver_words[0];
-            break;
-        case BMS_SCI_ADDR_SN_SOFTWARE_VER:
-            req->buffer[i] = identity.software_ver_words[0];
-            break;
-        default:
-            return false;
-        }
+    case BMS_SCI_ADDR_SN_SERIAL_NUM:
+        src_words = identity.serial_num_words;
+        word_count = (uint16_t)(sizeof(identity.serial_num_words) / sizeof(identity.serial_num_words[0]));
+        break;
+    case BMS_SCI_ADDR_SN_HARDWARE_VER:
+        src_words = identity.hardware_ver_words;
+        word_count = (uint16_t)(sizeof(identity.hardware_ver_words) / sizeof(identity.hardware_ver_words[0]));
+        break;
+    case BMS_SCI_ADDR_SN_SOFTWARE_VER:
+        src_words = identity.software_ver_words;
+        word_count = (uint16_t)(sizeof(identity.software_ver_words) / sizeof(identity.software_ver_words[0]));
+        break;
+    default:
+        return false;
     }
 
+    if (req->reg_count > word_count)
+    {
+        return false;
+    }
+
+    for (i = 0U; i < req->reg_count; ++i)
+    {
+        req->buffer[i] = src_words[i];
+    }
     return true;
 }
 
@@ -340,6 +383,11 @@ bool BmsProtocolSci_ReadWithConfig(const BmsContext *ctx, const BmsConfig *cfg, 
     if (BmsSciMap_IsSnPage(req->start_addr))
     {
         return BmsProtocolSci_ReadSnPage(req);
+    }
+
+    if (BmsSciMap_IsEventPage(req->start_addr))
+    {
+        return BmsProtocolSci_ReadEventPage(req);
     }
 
     if (BmsSciMap_IsRuntimePage(req->start_addr))
@@ -426,6 +474,7 @@ BmsSciAccess BmsProtocolSci_GetAccess(uint16_t start_addr)
         BmsSciMap_IsLcdPage(start_addr) ||
         BmsSciMap_IsFaRtcPage(start_addr) ||
         BmsSciMap_IsSnPage(start_addr) ||
+        BmsSciMap_IsEventPage(start_addr) ||
         BmsSciMap_IsRuntimePage(start_addr) ||
         BmsSciMap_IsCellPage(start_addr) ||
         BmsSciMap_IsTempPage(start_addr) ||

@@ -29,6 +29,11 @@ bool BmsSciMap_IsSnPage(uint16_t start_addr)
     return start_addr == BMS_SCI_ADDR_SN_READ;
 }
 
+bool BmsSciMap_IsEventPage(uint16_t start_addr)
+{
+    return start_addr == BMS_SCI_ADDR_EVENT_RECORD;
+}
+
 bool BmsSciMap_IsRuntimePage(uint16_t start_addr)
 {
     return (start_addr >= BMS_SCI_ADDR_RO_START0) &&
@@ -82,6 +87,11 @@ uint16_t BmsSciMap_FaRtcOffset(uint16_t addr)
 uint16_t BmsSciMap_SnOffset(uint16_t addr)
 {
     return (uint16_t)(addr - BMS_SCI_ADDR_SN_READ);
+}
+
+uint16_t BmsSciMap_EventOffset(uint16_t addr)
+{
+    return (uint16_t)(addr - BMS_SCI_ADDR_EVENT_RECORD);
 }
 
 uint16_t BmsSciMap_RuntimeOffset(uint16_t addr)
