@@ -11,35 +11,28 @@
 
 ## `0x2000` 校准页
 
-当前模板已显式命名的头部偏移：
+当前模板已显式命名的页内偏移：
 
-- `0x2000` `VC1_K`
-- `0x2001` `VC1_B`
-- `0x2002` `VC2_K`
-- `0x2003` `VC2_B`
-- `0x2004` `VC3_K`
-- `0x2005` `VC3_B`
-- `0x2006` `VC4_K`
-- `0x2007` `VC4_B`
-- `0x2008` `AFE1_K`
-- `0x2009` `AFE1_B`
-- `0x200A` `VBUS_K`
-- `0x200B` `VBUS_B`
-- `0x200C` `ICHG_K`
-- `0x200D` `ICHG_B`
-- `0x200E` `IDSG_K`
-- `0x200F` `IDSG_B`
+- `0x2000 ~ 0x203F`
+  - `VC1_K/B ... VC32_K/B`
+- `0x2040 ~ 0x2045`
+  - `AFE1_K/B`
+  - `AFE2_K/B`
+  - `VBUS_K/B`
+- `0x2046 ~ 0x2049`
+  - `ICHG_K/B`
+  - `IDSG_K/B`
+- `0x204A ~ 0x205D`
+  - `TEMP1~TEMP6 K/B`
+  - `TEMP_ENV1~TEMP_ENV3 K/B`
+  - `TEMP_MOS K/B`
 
 当前模板取值策略：
 - 默认 `K = 1000`
 - 默认 `B = 0`
 - `IDSG_K` 暂用 `current_deadband_ma` 派生值占位
 
-后续应继续补：
-- `VC5~VC32`
-- `TEMP1~TEMPx`
-- `ENV_TEMP`
-- `MOS_TEMP`
+当前这 94 个校准槽位已经全部占住并显式命名，后续主要是替换真实数值来源。
 
 ## `0x2100` 保护参数页
 
@@ -63,24 +56,22 @@
 
 ## `0x2300` 通讯/系统页
 
-当前模板按旧 `Sci_Upper.h` 的头部顺序固定了 16 个 word：
+当前模板按旧 `Sci_Upper.h` 的顺序固定了 56 个 word，覆盖：
 
-- `0x2300` `BALANCE_OV`
-- `0x2301` `BALANCE_OW`
-- `0x2302` `BALANCE_CW1`
-- `0x2303` `BALANCE_CW2`
-- `0x2304` `OPENTIME_ODD`
-- `0x2305` `OPENTIME_EVEN`
-- `0x2306` `OPENTIME_MOS`
-- `0x2307` `OPENTIME_RES`
-- `0x2308` `CS_CUR_CHGMAX`
-- `0x2309` `CS_CUR_DSGMAX`
-- `0x230A` `CBC_CUR_CHG`
-- `0x230B` `CBC_CUR_DSG`
-- `0x230C` `SLEEP_V_NORMAL`
-- `0x230D` `SLEEP_TIME_NORMAL`
-- `0x230E` `SOC_AH`
-- `0x230F` `SOC_CYCLE_TIME`
+- `0x2300 ~ 0x2307`
+  - `balance`
+- `0x2308 ~ 0x230F`
+  - `current/cbc/cool head`
+- `0x2310 ~ 0x2317`
+  - `sleep`
+- `0x2318 ~ 0x231B`
+  - `soc`
+- `0x231C ~ 0x231F`
+  - `sys`
+- `0x2320 ~ 0x232C`
+  - `heat`
+- `0x232D ~ 0x2337`
+  - `cool`
 
 当前模板映射关系：
 - `BALANCE_OV` -> `balance_start_mv`
@@ -96,6 +87,8 @@
 - `SLEEP_TIME_NORMAL` -> `idle_entry_delay_s`
 - `SOC_AH` -> `nominal_capacity_mah / 1000`
 - `SOC_CYCLE_TIME` -> `design_capacity_mah / 1000`
+- `HEAT_* / COOL_*` -> 温度阈值和延时的模板映射
+- 其余保留槽位 -> `0`
 
 说明：
 - 这还不是旧工程的最终真实语义映射
@@ -105,6 +98,6 @@
 
 优先级建议：
 
-1. 把 `0x2000` 校准页继续向 `VC5~VC32 / TEMPx` 扩展
-2. 把 `0x2300` 后续 `sleep / soc / sys / heat / cool` 细分槽位继续补齐
-3. 形成“旧工程变量 -> 模板字段”的逐项对照表
+1. 形成“旧工程变量 -> 模板字段”的逐项对照表
+2. 把 `0x2200` 页也像 `0x2300` 一样做偏移命名
+3. 把参数区读写权限和量纲约束整理成单独矩阵

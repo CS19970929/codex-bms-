@@ -284,23 +284,42 @@ static bool BmsProtocolSci_ReadCalibPage(const BmsConfig *cfg, const BmsSciReadR
         }
     }
 
-    /* Use a few meaningful template defaults in the head area. */
-    page[BMS_SCI_CALIB_VC1_K] = 1000U;
-    page[BMS_SCI_CALIB_VC1_B] = 0U;
-    page[BMS_SCI_CALIB_VC2_K] = 1000U;
-    page[BMS_SCI_CALIB_VC2_B] = 0U;
-    page[BMS_SCI_CALIB_VC3_K] = 1000U;
-    page[BMS_SCI_CALIB_VC3_B] = 0U;
-    page[BMS_SCI_CALIB_VC4_K] = 1000U;
-    page[BMS_SCI_CALIB_VC4_B] = 0U;
+    /* Keep all VC/TEMP style K/B slots explicit and stable. */
+    for (i = 0U; i < 32U; ++i)
+    {
+        page[BMS_SCI_CALIB_VC_K(i)] = 1000U;
+        page[BMS_SCI_CALIB_VC_B(i)] = 0U;
+    }
     page[BMS_SCI_CALIB_AFE1_K] = 1000U;
     page[BMS_SCI_CALIB_AFE1_B] = 0U;
+    page[BMS_SCI_CALIB_AFE2_K] = 1000U;
+    page[BMS_SCI_CALIB_AFE2_B] = 0U;
     page[BMS_SCI_CALIB_VBUS_K] = 1000U;
     page[BMS_SCI_CALIB_VBUS_B] = 0U;
     page[BMS_SCI_CALIB_ICHG_K] = 1000U;
     page[BMS_SCI_CALIB_ICHG_B] = 0U;
     page[BMS_SCI_CALIB_IDSG_K] = (uint16_t)((cfg->current_deadband_ma > 0U) ? cfg->current_deadband_ma : 1000U);
     page[BMS_SCI_CALIB_IDSG_B] = 0U;
+    page[BMS_SCI_CALIB_TEMP1_K] = 1000U;
+    page[BMS_SCI_CALIB_TEMP1_B] = 0U;
+    page[BMS_SCI_CALIB_TEMP2_K] = 1000U;
+    page[BMS_SCI_CALIB_TEMP2_B] = 0U;
+    page[BMS_SCI_CALIB_TEMP3_K] = 1000U;
+    page[BMS_SCI_CALIB_TEMP3_B] = 0U;
+    page[BMS_SCI_CALIB_TEMP4_K] = 1000U;
+    page[BMS_SCI_CALIB_TEMP4_B] = 0U;
+    page[BMS_SCI_CALIB_TEMP5_K] = 1000U;
+    page[BMS_SCI_CALIB_TEMP5_B] = 0U;
+    page[BMS_SCI_CALIB_TEMP6_K] = 1000U;
+    page[BMS_SCI_CALIB_TEMP6_B] = 0U;
+    page[BMS_SCI_CALIB_TEMP_ENV1_K] = 1000U;
+    page[BMS_SCI_CALIB_TEMP_ENV1_B] = 0U;
+    page[BMS_SCI_CALIB_TEMP_ENV2_K] = 1000U;
+    page[BMS_SCI_CALIB_TEMP_ENV2_B] = 0U;
+    page[BMS_SCI_CALIB_TEMP_ENV3_K] = 1000U;
+    page[BMS_SCI_CALIB_TEMP_ENV3_B] = 0U;
+    page[BMS_SCI_CALIB_TEMP_MOS_K] = 1000U;
+    page[BMS_SCI_CALIB_TEMP_MOS_B] = 0U;
 
     for (i = 0U; i < req->reg_count; ++i)
     {
@@ -359,10 +378,50 @@ static bool BmsProtocolSci_ReadCanAddPage(const BmsConfig *cfg, const BmsSciRead
     page[BMS_SCI_CANADD_CS_CUR_DSGMAX] = (uint16_t)(page_cfg->sleep_current_th_ma / 10U);
     page[BMS_SCI_CANADD_CBC_CUR_CHG] = 0U;
     page[BMS_SCI_CANADD_CBC_CUR_DSG] = 0U;
+    page[BMS_SCI_CANADD_COOL_DSG_H] = (uint16_t)page_cfg->dsg_ot_th_dC;
+    page[BMS_SCI_CANADD_COOL_DSG_L] = (uint16_t)page_cfg->dsg_ot_rel_dC;
+    page[BMS_SCI_CANADD_COOL_CHG_H] = (uint16_t)page_cfg->chg_ot_th_dC;
+    page[BMS_SCI_CANADD_COOL_CHG_L] = (uint16_t)page_cfg->chg_ot_rel_dC;
     page[BMS_SCI_CANADD_SLEEP_V_NORMAL] = page_cfg->sleep_entry_delay_s;
     page[BMS_SCI_CANADD_SLEEP_TIME_NORMAL] = page_cfg->idle_entry_delay_s;
+    page[BMS_SCI_CANADD_SLEEP_V_LOW] = page_cfg->soc_empty_anchor_mv;
+    page[BMS_SCI_CANADD_SLEEP_TIME_LOW] = page_cfg->idle_entry_delay_s;
+    page[BMS_SCI_CANADD_SLEEP_I_CHG] = (uint16_t)(page_cfg->sleep_current_th_ma / 10U);
+    page[BMS_SCI_CANADD_SLEEP_I_DSG] = (uint16_t)(page_cfg->sleep_current_th_ma / 10U);
+    page[BMS_SCI_CANADD_SLEEP_RES1] = 0U;
+    page[BMS_SCI_CANADD_SLEEP_RES2] = 0U;
     page[BMS_SCI_CANADD_SOC_AH] = (uint16_t)(page_cfg->nominal_capacity_mah / 1000U);
     page[BMS_SCI_CANADD_SOC_CYCLE_TIME] = (uint16_t)(page_cfg->design_capacity_mah / 1000U);
+    page[BMS_SCI_CANADD_SOC_RES1] = 0U;
+    page[BMS_SCI_CANADD_SOC_RES2] = 0U;
+    page[BMS_SCI_CANADD_SYS_SERIES_NUM] = 16U;
+    page[BMS_SCI_CANADD_SYS_CS_RESIS] = 0U;
+    page[BMS_SCI_CANADD_SYS_CS_NUM] = 1U;
+    page[BMS_SCI_CANADD_SYS_RES1] = 0U;
+    page[BMS_SCI_CANADD_HEAT_DSG_HIGH] = (uint16_t)page_cfg->dsg_ut_rel_dC;
+    page[BMS_SCI_CANADD_HEAT_DSG_LOW] = (uint16_t)page_cfg->dsg_ut_th_dC;
+    page[BMS_SCI_CANADD_HEAT_CHG_HIGH] = (uint16_t)page_cfg->chg_ut_rel_dC;
+    page[BMS_SCI_CANADD_HEAT_CHG_LOW] = (uint16_t)page_cfg->chg_ut_th_dC;
+    page[BMS_SCI_CANADD_HEAT_CUR_MAX] = (uint16_t)(page_cfg->current_deadband_ma / 10U);
+    page[BMS_SCI_CANADD_HEAT_CUR_MIN] = 0U;
+    page[BMS_SCI_CANADD_HEAT_TIME_MAX] = page_cfg->fault_trip_delay_ms;
+    page[BMS_SCI_CANADD_HEAT_RES1] = 0U;
+    page[BMS_SCI_CANADD_HEAT_RES2] = 0U;
+    page[BMS_SCI_CANADD_HEAT_RES3] = 0U;
+    page[BMS_SCI_CANADD_HEAT_RES4] = 0U;
+    page[BMS_SCI_CANADD_HEAT_RES5] = 0U;
+    page[BMS_SCI_CANADD_HEAT_RES6] = 0U;
+    page[BMS_SCI_CANADD_COOL_DSG_HIGH] = (uint16_t)page_cfg->dsg_ot_th_dC;
+    page[BMS_SCI_CANADD_COOL_DSG_LOW] = (uint16_t)page_cfg->dsg_ot_rel_dC;
+    page[BMS_SCI_CANADD_COOL_CHG_HIGH] = (uint16_t)page_cfg->chg_ot_th_dC;
+    page[BMS_SCI_CANADD_COOL_CHG_LOW] = (uint16_t)page_cfg->chg_ot_rel_dC;
+    page[BMS_SCI_CANADD_COOL_CUR_MAX] = (uint16_t)(page_cfg->current_deadband_ma / 10U);
+    page[BMS_SCI_CANADD_COOL_CUR_MIN] = 0U;
+    page[BMS_SCI_CANADD_COOL_TIME_MAX] = page_cfg->fault_trip_delay_ms;
+    page[BMS_SCI_CANADD_COOL_RES1] = 0U;
+    page[BMS_SCI_CANADD_COOL_RES2] = 0U;
+    page[BMS_SCI_CANADD_COOL_RES3] = 0U;
+    page[BMS_SCI_CANADD_COOL_RES4] = 0U;
 
     for (i = 0U; i < req->reg_count; ++i)
     {
