@@ -1,5 +1,6 @@
 #include "bms_app.h"
 #include "bms_board.h"
+#include "bms_project_cfg.h"
 #include "bms_scheduler.h"
 
 int main(void)
@@ -10,7 +11,7 @@ int main(void)
     BmsBoard_InitPeripherals();
     BmsScheduler_Init();
 
-    BmsApp_Init(BMS_AFE_SH367309);
+    BmsApp_Init(BMS_PROJECT_DEFAULT_AFE);
 
     BmsScheduler_Register(&tasks[0], BmsApp_Task10ms, 10U);
     BmsScheduler_Register(&tasks[1], BmsApp_Task100ms, 100U);

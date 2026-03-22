@@ -1,0 +1,69 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(bms_baremetal_template C)
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+option(BMS_TEMPLATE_BUILD_HOST "Build host-side template check target" ON)
+option(BMS_TEMPLATE_USE_REFERENCE_SH367309 "Use reference SH367309 bridge against workspace project" OFF)
+
+set(BMS_TEMPLATE_CORE_SOURCES
+    src/core/bms_afe.c
+    src/core/bms_algo.c
+    src/core/bms_app.c
+    src/app/bms_scheduler.c
+    src/protocol/bms_protocol_sci.c
+    src/port/sh367309/bms_afe_sh367309.c
+)
+
+set(BMS_TEMPLATE_DEFAULT_PORT_SOURCES
+    src/app/bms_board_stub.c
+    src/port/sh367309/bms_sh367309_bridge_stub.c
+)
+
+set(BMS_TEMPLATE_PROJECT_PORT_SOURCES
+    project_port/bms_board_project_example.c
+    project_port/bms_sh367309_bridge_project_example.c
+)
+
+if(BMS_TEMPLATE_BUILD_HOST)
+    add_executable(bms_template_host
+        src/app/main_template.c
+        ${BMS_TEMPLATE_CORE_SOURCES}
+        ${BMS_TEMPLATE_DEFAULT_PORT_SOURCES}
+    )
+
+    target_include_directories(bms_template_host PRIVATE
+        src/core
+        src/app
+        src/protocol
+        src/port/sh367309
+    )
+
+    target_compile_options(bms_template_host PRIVATE
+        -Wall
+        -Wextra
+        -Werror
+    )
+endif()
+
+add_library(bms_template_core STATIC
+    ${BMS_TEMPLATE_CORE_SOURCES}
+    ${BMS_TEMPLATE_PROJECT_PORT_SOURCES}
+)
+
+target_include_directories(bms_template_core PUBLIC
+    src/core
+    src/app
+    src/protocol
+    src/port/sh367309
+)
+
+if(BMS_TEMPLATE_USE_REFERENCE_SH367309)
+    target_sources(bms_template_core PRIVATE
+        project_port/bms_sh367309_bridge_reference.c
+    )
+endif()
+

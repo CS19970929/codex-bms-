@@ -1,4 +1,5 @@
 build/
+build-host/
 *.uvguix.*
 *.bak
 *.o
@@ -12,4 +13,3 @@ build/
 *.tmp
 *.swp
 .DS_Store
-
