@@ -82,6 +82,7 @@ static volatile uint16_t g_uart_rx_rd;
 static volatile uint16_t g_uart_rx_overflow;
 static volatile bool g_uart_tx_busy;
 static volatile bool g_uart_wake_event;
+static volatile BmsBoardWakeSource g_board_wake_source = BMS_BOARD_WAKE_RESET;
 
 static const BmsBoardRs485UartConfig g_rs485_uart_cfg =
 {
@@ -155,6 +156,7 @@ static void BmsBoard_UartPushRx(uint8_t byte)
     uint16_t next = (uint16_t)((g_uart_rx_wr + 1U) % BMS_BOARD_UART_RX_BUF_SIZE);
 
     g_uart_wake_event = true;
+    g_board_wake_source = BMS_BOARD_WAKE_COMM;
 
     if (next != g_uart_rx_rd)
     {
@@ -233,6 +235,14 @@ void BmsBoard_StdPeriph_ClearRxBuffer(void)
     g_uart_rx_wr = 0U;
     g_uart_rx_overflow = 0U;
     g_uart_wake_event = false;
+}
+
+static void BmsBoard_SetWakeSourceIfIdle(BmsBoardWakeSource source)
+{
+    if (g_board_wake_source == BMS_BOARD_WAKE_NONE)
+    {
+        g_board_wake_source = source;
+    }
 }
 
 void BmsBoard_StdPeriph_GetCommStatus(BmsBoardCommStatus *status)
@@ -395,18 +405,34 @@ void BmsBoard_EnterLowPower(BmsPowerState target_state)
 
     if (target_state == BMS_POWER_IDLE)
     {
+        g_board_wake_source = BMS_BOARD_WAKE_NONE;
         PWR_EnterSleepMode(PWR_SLEEPEntry_WFI);
+        BmsBoard_SetWakeSourceIfIdle(BMS_BOARD_WAKE_PERIODIC);
         return;
     }
 
     SysTick->CTRL &= ~SysTick_CTRL_TICKINT_Msk;
+    g_board_wake_source = BMS_BOARD_WAKE_NONE;
     PWR_ClearFlag(PWR_FLAG_WU);
     PWR_EnterSTOPMode(PWR_Regulator_LowPower, PWR_STOPEntry_WFI);
+    BmsBoard_SetWakeSourceIfIdle(BMS_BOARD_WAKE_PERIODIC);
     SystemCoreClockUpdate();
     g_project_sysclk_hz = (SystemCoreClock != 0U) ? SystemCoreClock : BMS_BOARD_SYSCLK_HZ;
     BmsBoard_StdPeriph_InitTick(g_project_sysclk_hz);
     BmsBoard_StdPeriph_InitRs485Uart();
     BmsBoard_StdPeriph_SetRs485Direction(false);
+}
+
+void BmsBoard_EnterShipMode(void)
+{
+#if defined(BMS_USE_STM32F0_STDPERIPH)
+    g_board_wake_source = BMS_BOARD_WAKE_NONE;
+    BmsBoard_StdPeriph_SetRs485Direction(false);
+    PWR_ClearFlag(PWR_FLAG_WU);
+#if defined(BMS_BOARD_ENABLE_SHIP_STANDBY) && (BMS_BOARD_ENABLE_SHIP_STANDBY != 0)
+    PWR_EnterSTANDBYMode();
+#endif
+#endif
 }
 
 void BmsBoard_NotifyWakeup(BmsPowerState previous_state)
@@ -454,6 +480,13 @@ bool BmsBoard_CommWrite(const uint8_t *data, uint16_t length)
 void BmsBoard_CommGetStatus(BmsBoardCommStatus *status)
 {
     BmsBoard_StdPeriph_GetCommStatus(status);
+}
+
+BmsBoardWakeSource BmsBoard_GetAndClearWakeSource(void)
+{
+    const BmsBoardWakeSource source = g_board_wake_source;
+    g_board_wake_source = BMS_BOARD_WAKE_NONE;
+    return source;
 }
 
 void SysTick_Handler(void)
@@ -512,6 +545,10 @@ void BmsBoard_EnterLowPower(BmsPowerState target_state)
     (void)target_state;
 }
 
+void BmsBoard_EnterShipMode(void)
+{
+}
+
 void BmsBoard_NotifyWakeup(BmsPowerState previous_state)
 {
     (void)previous_state;
@@ -547,6 +584,11 @@ void BmsBoard_CommGetStatus(BmsBoardCommStatus *status)
     status->rx_overflow_count = 0U;
     status->tx_busy = false;
     status->wake_event = false;
+}
+
+BmsBoardWakeSource BmsBoard_GetAndClearWakeSource(void)
+{
+    return BMS_BOARD_WAKE_NONE;
 }
 
 void BmsComm_Poll(void)

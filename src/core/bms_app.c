@@ -71,6 +71,23 @@ static bool BmsApp_ShouldRunSleepService(uint32_t now_ms)
            !BmsApp_IsTimeDue(now_ms, g_bms_sleep_awake_until_ms);
 }
 
+static BmsBoardWakeSource BmsApp_DetectWakeSource(void)
+{
+    BmsBoardWakeSource source = BmsBoard_GetAndClearWakeSource();
+
+    if (source != BMS_BOARD_WAKE_NONE)
+    {
+        return source;
+    }
+
+    if (g_bms_ctx.comm_active)
+    {
+        return BMS_BOARD_WAKE_COMM;
+    }
+
+    return BMS_BOARD_WAKE_PERIODIC;
+}
+
 static void BmsApp_ApplyPowerState(void)
 {
     const bool state_changed = (g_bms_applied_power_state != g_bms_ctx.power_state);
@@ -80,6 +97,9 @@ static void BmsApp_ApplyPowerState(void)
     {
         if (g_bms_ctx.power_state == BMS_POWER_ACTIVE)
         {
+            BmsEventLog_PushWakeup(g_bms_ctx.uptime_s,
+                                   g_bms_applied_power_state,
+                                   BmsApp_DetectWakeSource());
             BmsBoard_NotifyWakeup(g_bms_applied_power_state);
         }
         else
@@ -131,6 +151,8 @@ static void BmsApp_ApplyPowerState(void)
             (void)BmsAfe_SetChargeEnable(false);
             (void)BmsAfe_SetDischargeEnable(false);
             (void)BmsAfe_EnterShip();
+            BmsEventLog_PushShipEnter(g_bms_ctx.uptime_s, g_bms_applied_power_state);
+            BmsBoard_EnterShipMode();
         }
         break;
 

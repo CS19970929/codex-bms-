@@ -39,6 +39,10 @@ BMS_WEAK void BmsBoard_EnterLowPower(BmsPowerState target_state)
     (void)target_state;
 }
 
+BMS_WEAK void BmsBoard_EnterShipMode(void)
+{
+}
+
 BMS_WEAK void BmsBoard_NotifyWakeup(BmsPowerState previous_state)
 {
     (void)previous_state;
@@ -68,4 +72,9 @@ BMS_WEAK void BmsBoard_CommGetStatus(BmsBoardCommStatus *status)
     status->rx_overflow_count = 0U;
     status->tx_busy = false;
     status->wake_event = false;
+}
+
+BMS_WEAK BmsBoardWakeSource BmsBoard_GetAndClearWakeSource(void)
+{
+    return BMS_BOARD_WAKE_NONE;
 }

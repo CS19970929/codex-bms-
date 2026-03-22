@@ -79,12 +79,17 @@
   - 恢复 `AFE_WAKE`
   - 恢复 `RS485` 接收态
   - 清除串口唤醒标记
+- `BmsBoard_EnterShipMode()`
+  - 作为 `SHIP` 的板级落点
+  - 当前模板默认只做安全占位
+  - 若项目打开 `BMS_BOARD_ENABLE_SHIP_STANDBY`，可进入 `Standby`
 
 ## 5. 串口驱动与低功耗协同
 
 当前串口驱动已经提供板级状态接口：
 
 - `BmsBoard_CommGetStatus()`
+- `BmsBoard_GetAndClearWakeSource()`
 
 返回状态包括：
 
@@ -93,12 +98,22 @@
 - `tx_busy`
 - `wake_event`
 
+当前唤醒源抽象为：
+
+- `BMS_BOARD_WAKE_NONE`
+- `BMS_BOARD_WAKE_PERIODIC`
+- `BMS_BOARD_WAKE_COMM`
+- `BMS_BOARD_WAKE_EXTI`
+- `BMS_BOARD_WAKE_RESET`
+
 低功耗协同规则：
 
 - 串口有待处理接收数据时，不进入 `Sleep/Stop`
 - 串口发送中时，不进入 `Sleep/Stop`
 - `RXNE` 中断到来时置位 `wake_event`
+- `RXNE` 中断到来时，唤醒源记为 `COMM`
 - 主控 `10ms` 任务读取串口状态，并将其并入 `comm_active`
+- `Sleep/Stop` 返回后，如果没有其他显式唤醒源，则默认记为 `PERIODIC`
 
 这意味着后续新增客户协议时，不需要单独改低功耗策略；只要协议共用这套串口驱动，低功耗链路天然兼容。
 
@@ -140,7 +155,20 @@
 
 后续可以按项目、客户、AFE 特性直接调参数，不需要再改主控源码。
 
-## 7. 当前边界
+## 7. 低功耗事件留痕
+
+当前事件日志已经增加：
+
+- `BMS_EVENT_WAKEUP`
+- `BMS_EVENT_SHIP_ENTER`
+
+用途：
+
+- 区分系统是被 `COMM` 还是 `PERIODIC` 拉醒
+- 记录进入 `SHIP` 前的上一功耗态
+- 为后续调试低功耗电流、假唤醒、通讯干扰提供基础证据
+
+## 8. 当前边界
 
 这版已经是工程化骨架，但还不是最终量产版本，主要还差：
 

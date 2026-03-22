@@ -104,6 +104,16 @@ void BmsEventLog_CaptureStateTransitions(const BmsContext *ctx)
     }
 }
 
+void BmsEventLog_PushWakeup(uint32_t uptime_s, BmsPowerState previous_state, BmsBoardWakeSource source)
+{
+    BmsEventLog_Push(uptime_s, BMS_EVENT_WAKEUP, (uint16_t)previous_state, (uint32_t)source);
+}
+
+void BmsEventLog_PushShipEnter(uint32_t uptime_s, BmsPowerState previous_state)
+{
+    BmsEventLog_Push(uptime_s, BMS_EVENT_SHIP_ENTER, (uint16_t)previous_state, 0U);
+}
+
 uint16_t BmsEventLog_GetCount(void)
 {
     return g_event_log_count;

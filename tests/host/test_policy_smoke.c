@@ -26,6 +26,7 @@ static uint16_t g_test_rx_rd;
 static uint8_t g_test_tx_stream[128];
 static uint16_t g_test_tx_len;
 static BmsBoardCommStatus g_test_comm_status;
+static BmsBoardWakeSource g_test_wake_source;
 
 bool BmsBoard_CommReadByte(uint8_t *byte)
 {
@@ -59,6 +60,13 @@ void BmsBoard_CommGetStatus(BmsBoardCommStatus *status)
     }
 
     *status = g_test_comm_status;
+}
+
+BmsBoardWakeSource BmsBoard_GetAndClearWakeSource(void)
+{
+    const BmsBoardWakeSource source = g_test_wake_source;
+    g_test_wake_source = BMS_BOARD_WAKE_NONE;
+    return source;
 }
 
 static uint16_t Test_CommCrc16Rtu(const uint8_t *data, uint16_t len)
@@ -96,6 +104,7 @@ static void Test_CommLoadRx(const uint8_t *data, uint16_t len)
     memset(g_test_tx_stream, 0, sizeof(g_test_tx_stream));
     g_test_tx_len = 0U;
     memset(&g_test_comm_status, 0, sizeof(g_test_comm_status));
+    g_test_wake_source = BMS_BOARD_WAKE_NONE;
 }
 
 static void Test_ProtectionShouldTripCellOv(void)
@@ -293,6 +302,17 @@ static void Test_EventLogShouldCaptureTransitions(void)
     assert(BmsEventLog_GetCount() == 0U);
     BmsEventLog_Import(&image);
     assert(BmsEventLog_GetCount() >= 2U);
+
+    BmsEventLog_PushWakeup(ctx.uptime_s, BMS_POWER_SLEEP, BMS_BOARD_WAKE_COMM);
+    assert(BmsEventLog_GetLatest(0U, &record));
+    assert(record.code == BMS_EVENT_WAKEUP);
+    assert(record.detail == BMS_POWER_SLEEP);
+    assert(record.value == BMS_BOARD_WAKE_COMM);
+
+    BmsEventLog_PushShipEnter(ctx.uptime_s, BMS_POWER_ACTIVE);
+    assert(BmsEventLog_GetLatest(0U, &record));
+    assert(record.code == BMS_EVENT_SHIP_ENTER);
+    assert(record.detail == BMS_POWER_ACTIVE);
 }
 
 static void Test_ParamProfileShouldProvideVariants(void)
