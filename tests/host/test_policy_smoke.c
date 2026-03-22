@@ -388,6 +388,38 @@ static void Test_SciShouldReadIdentityBlocks(void)
     assert(buffer[0] != 0U);
 }
 
+static void Test_SciShouldHandleControlCommands(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    uint16_t value;
+    BmsSciWriteRequest req;
+
+    memset(&ctx, 0, sizeof(ctx));
+
+    value = 1U;
+    req.start_addr = 0xFFFDU;
+    req.reg_count = 1U;
+    req.buffer = &value;
+    assert(BmsProtocolSci_Write(&ctx, &cfg, &req));
+
+    value = 75U;
+    req.start_addr = 0x1005U;
+    assert(BmsProtocolSci_Write(&ctx, &cfg, &req));
+
+    value = 0U;
+    req.start_addr = 0x1007U;
+    assert(BmsProtocolSci_Write(&ctx, &cfg, &req));
+
+    value = 0U;
+    req.start_addr = 0x1101U;
+    assert(BmsProtocolSci_Write(&ctx, &cfg, &req));
+
+    assert(BmsProtocolSci_IsControlCommand(0x1000U));
+    assert(BmsProtocolSci_IsControlCommand(0x1100U));
+    assert(BmsProtocolSci_IsControlCommand(0xFFFDU));
+}
+
 int main(void)
 {
     Test_ProtectionShouldTripCellOv();
@@ -405,5 +437,6 @@ int main(void)
     Test_SciShouldExposeExtendedPages();
     Test_SciShouldReportAccess();
     Test_SciShouldReadIdentityBlocks();
+    Test_SciShouldHandleControlCommands();
     return 0;
 }

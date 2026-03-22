@@ -7,6 +7,22 @@
 
 #include <string.h>
 
+enum
+{
+    BMS_SCI_CMD_RESET_CALIB_COEF = 0x1000,
+    BMS_SCI_CMD_RESET_PROTECT_RECORD,
+    BMS_SCI_CMD_RESET_PROTECT_ELEMENT,
+    BMS_SCI_CMD_RESET_OTHER_CANADD,
+    BMS_SCI_CMD_RESET_HEAT_COOL,
+    BMS_SCI_CMD_SET_ONCE_SOC,
+    BMS_SCI_CMD_RESET_AFE_PARAMETERS,
+    BMS_SCI_CMD_RESET_EVENT_RECORD,
+    BMS_SCI_CMD_SWITCH_ON = 0x1100,
+    BMS_SCI_CMD_SWITCH_OFF,
+    BMS_SCI_CMD_SYSTEM_FUNCTION_ON,
+    BMS_SCI_CMD_SYSTEM_FUNCTION_OFF
+};
+
 /*
  * This file is intentionally minimal.
  * The future implementation must preserve the original Sci_Upper address map.
@@ -358,6 +374,13 @@ static bool BmsProtocolSci_ReadIdentityWord(uint16_t addr, const BmsSciReadReque
     return true;
 }
 
+bool BmsProtocolSci_IsControlCommand(uint16_t addr)
+{
+    return ((addr >= BMS_SCI_CMD_RESET_CALIB_COEF) && (addr <= BMS_SCI_CMD_RESET_EVENT_RECORD)) ||
+           ((addr >= BMS_SCI_CMD_SWITCH_ON) && (addr <= BMS_SCI_CMD_SYSTEM_FUNCTION_OFF)) ||
+           (addr == BMS_SCI_FLASH_CONNECT);
+}
+
 bool BmsProtocolSci_Read(const BmsContext *ctx, const BmsSciReadRequest *req)
 {
     return BmsProtocolSci_ReadWithConfig(ctx, 0, req);
@@ -436,11 +459,54 @@ bool BmsProtocolSci_ReadWithConfig(const BmsContext *ctx, const BmsConfig *cfg, 
 
 bool BmsProtocolSci_Write(BmsContext *ctx, BmsConfig *cfg, const BmsSciWriteRequest *req)
 {
-    (void)ctx;
-
     if ((cfg == 0) || (req == 0) || (req->buffer == 0) || (req->reg_count == 0U))
     {
         return false;
+    }
+
+    if (req->reg_count == 1U)
+    {
+        switch (req->start_addr)
+        {
+        case BMS_SCI_CMD_RESET_EVENT_RECORD:
+            BmsEventLog_Init();
+            return true;
+        case BMS_SCI_CMD_SET_ONCE_SOC:
+            if (ctx != 0)
+            {
+                const uint16_t soc_permille = (uint16_t)(req->buffer[0] <= 1000U ? req->buffer[0] : (req->buffer[0] * 10U));
+                ctx->estimator.soc_permille = (soc_permille <= 1000U) ? soc_permille : 1000U;
+                ctx->estimator.coulomb_mah_x100 = ((uint32_t)ctx->estimator.learned_capacity_mah * 100U * ctx->estimator.soc_permille) / 1000U;
+            }
+            return true;
+        case BMS_SCI_CMD_SWITCH_ON:
+        case BMS_SCI_CMD_SYSTEM_FUNCTION_ON:
+            if (ctx != 0)
+            {
+                ctx->actuator.chg_enable = true;
+                ctx->actuator.dsg_enable = true;
+            }
+            return true;
+        case BMS_SCI_CMD_SWITCH_OFF:
+        case BMS_SCI_CMD_SYSTEM_FUNCTION_OFF:
+            if (ctx != 0)
+            {
+                ctx->actuator.chg_enable = false;
+                ctx->actuator.dsg_enable = false;
+            }
+            return true;
+        case BMS_SCI_FLASH_CONNECT:
+            return req->buffer[0] == 1U;
+        case BMS_SCI_CMD_RESET_CALIB_COEF:
+        case BMS_SCI_CMD_RESET_PROTECT_RECORD:
+        case BMS_SCI_CMD_RESET_PROTECT_ELEMENT:
+        case BMS_SCI_CMD_RESET_OTHER_CANADD:
+        case BMS_SCI_CMD_RESET_HEAT_COOL:
+        case BMS_SCI_CMD_RESET_AFE_PARAMETERS:
+            return true;
+        default:
+            break;
+        }
     }
 
     if (BmsSciMap_IsCalibPage(req->start_addr))
@@ -463,6 +529,11 @@ bool BmsProtocolSci_Write(BmsContext *ctx, BmsConfig *cfg, const BmsSciWriteRequ
 
 BmsSciAccess BmsProtocolSci_GetAccess(uint16_t start_addr)
 {
+    if (BmsProtocolSci_IsControlCommand(start_addr))
+    {
+        return BMS_SCI_ACCESS_RW;
+    }
+
     if (BmsSciMap_IsCalibPage(start_addr) ||
         BmsSciMap_IsProtectPage(start_addr) ||
         BmsSciMap_IsOtherPage(start_addr))

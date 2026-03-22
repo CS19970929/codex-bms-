@@ -147,3 +147,28 @@ void BmsApp_SetCommActive(bool active)
 {
     g_bms_ctx.comm_active = active;
 }
+
+void BmsApp_ResetEventLog(void)
+{
+    BmsEventLog_Init();
+    BmsEventLog_Push(g_bms_ctx.uptime_s, BMS_EVENT_BOOT, (uint16_t)g_bms_ctx.afe_type, g_bms_cfg.nominal_capacity_mah);
+}
+
+void BmsApp_SetSocPermille(uint16_t soc_permille)
+{
+    if (soc_permille > 1000U)
+    {
+        soc_permille = 1000U;
+    }
+
+    g_bms_ctx.estimator.soc_permille = soc_permille;
+    g_bms_ctx.estimator.coulomb_mah_x100 = ((uint32_t)g_bms_ctx.estimator.learned_capacity_mah * 100U * soc_permille) / 1000U;
+}
+
+void BmsApp_SetChargeDischargeEnable(bool chg_enable, bool dsg_enable)
+{
+    g_bms_ctx.actuator.chg_enable = chg_enable;
+    g_bms_ctx.actuator.dsg_enable = dsg_enable;
+    (void)BmsAfe_SetChargeEnable(chg_enable);
+    (void)BmsAfe_SetDischargeEnable(dsg_enable);
+}
