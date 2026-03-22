@@ -98,6 +98,7 @@ if(BMS_TEMPLATE_BUILD_HOST)
     add_executable(bms_template_policy_smoke
         tests/host/test_policy_smoke.c
         src/core/bms_algo.c
+        src/storage/bms_nvram.c
         src/policy/bms_policy_protection.c
         src/policy/bms_policy_balance.c
         src/policy/bms_policy_soc.c
@@ -107,6 +108,7 @@ if(BMS_TEMPLATE_BUILD_HOST)
 
     target_include_directories(bms_template_policy_smoke PRIVATE
         src/core
+        src/storage
         src/policy
     )
 

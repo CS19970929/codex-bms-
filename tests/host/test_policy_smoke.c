@@ -1,4 +1,5 @@
 #include "bms_cfg.h"
+#include "bms_nvram.h"
 #include "bms_policy_balance.h"
 #include "bms_policy_power.h"
 #include "bms_policy_protection.h"
@@ -93,11 +94,34 @@ static void Test_PowerShouldStayActiveWhenCharging(void)
     assert(BmsPolicyPower_Decide(&ctx, &cfg) == BMS_POWER_ACTIVE);
 }
 
+static void Test_NvramShouldRoundTrip(void)
+{
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    BmsEstimator estimator;
+    BmsConfig loaded_cfg;
+    BmsEstimator loaded_estimator;
+
+    memset(&estimator, 0, sizeof(estimator));
+    memset(&loaded_cfg, 0, sizeof(loaded_cfg));
+    memset(&loaded_estimator, 0, sizeof(loaded_estimator));
+
+    estimator.soc_permille = 678U;
+    estimator.soh_permille = 912U;
+    estimator.learned_capacity_mah = 88888U;
+
+    assert(BmsNvram_Save(&cfg, &estimator));
+    assert(BmsNvram_Load(&loaded_cfg, &loaded_estimator));
+    assert(loaded_cfg.nominal_capacity_mah == cfg.nominal_capacity_mah);
+    assert(loaded_estimator.soc_permille == estimator.soc_permille);
+    assert(loaded_estimator.learned_capacity_mah == estimator.learned_capacity_mah);
+}
+
 int main(void)
 {
     Test_ProtectionShouldTripCellOv();
     Test_BalanceShouldEnableOnRest();
     Test_SocSohShouldConverge();
     Test_PowerShouldStayActiveWhenCharging();
+    Test_NvramShouldRoundTrip();
     return 0;
 }
