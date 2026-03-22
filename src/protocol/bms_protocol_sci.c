@@ -1,3 +1,4 @@
+#include "bms_cfg.h"
 #include "bms_protocol_sci.h"
 #include "bms_param_codec.h"
 #include "bms_identity.h"
@@ -274,11 +275,32 @@ static bool BmsProtocolSci_ReadCalibPage(const BmsConfig *cfg, const BmsSciReadR
     uint16_t i;
 
     memset(page, 0, sizeof(page));
+    for (i = 0U; i < BMS_SCI_PAGE_CALIB_WORDS; i += 2U)
+    {
+        page[i] = 1000U;
+        if ((uint16_t)(i + 1U) < BMS_SCI_PAGE_CALIB_WORDS)
+        {
+            page[i + 1U] = 0U;
+        }
+    }
+
+    /* Use a few meaningful template defaults in the head area. */
     page[0] = 1000U;
     page[1] = 0U;
     page[2] = 1000U;
     page[3] = 0U;
-    page[4] = cfg->current_deadband_ma;
+    page[4] = 1000U;
+    page[5] = 0U;
+    page[6] = 1000U;
+    page[7] = 0U;
+    page[8] = 1000U;
+    page[9] = 0U;
+    page[10] = 1000U;
+    page[11] = 0U;
+    page[12] = 1000U;
+    page[13] = 0U;
+    page[14] = (uint16_t)((cfg->current_deadband_ma > 0U) ? cfg->current_deadband_ma : 1000U);
+    page[15] = 0U;
 
     for (i = 0U; i < req->reg_count; ++i)
     {
@@ -316,12 +338,25 @@ static bool BmsProtocolSci_ReadCanAddPage(const BmsSciReadRequest *req)
 {
     uint16_t page[BMS_SCI_PAGE_CANADD_WORDS];
     uint16_t i;
+    const BmsConfig default_cfg = BMS_DEFAULT_CONFIG;
 
     memset(page, 0, sizeof(page));
-    page[0] = 1U;
-    page[1] = 9600U;
-    page[2] = 1U;
-    page[3] = 0U;
+    page[0] = default_cfg.balance_start_mv;
+    page[1] = default_cfg.balance_delta_mv;
+    page[2] = default_cfg.balance_release_mv;
+    page[3] = 2U;
+    page[4] = 0U;
+    page[5] = 0U;
+    page[6] = 0U;
+    page[7] = 0U;
+    page[8] = (uint16_t)(default_cfg.current_deadband_ma / 10U);
+    page[9] = (uint16_t)(default_cfg.current_deadband_ma / 10U);
+    page[10] = 0U;
+    page[11] = 0U;
+    page[12] = 0U;
+    page[13] = 0U;
+    page[14] = 0U;
+    page[15] = 0U;
 
     for (i = 0U; i < req->reg_count; ++i)
     {

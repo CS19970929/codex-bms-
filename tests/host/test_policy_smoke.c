@@ -414,11 +414,16 @@ static void Test_SciShouldExposeExtendedPages(void)
     req.reg_count = 4U;
     assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
     assert(buffer[0] == 1000U);
+    assert(buffer[1] == 0U);
+    assert(buffer[2] == 1000U);
+    assert(buffer[3] == 0U);
 
     req.start_addr = BMS_SCI_ADDR_RW_OTHER_CANADD;
     req.reg_count = 4U;
     assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
-    assert(buffer[1] == 9600U);
+    assert(buffer[0] == cfg.balance_start_mv);
+    assert(buffer[1] == cfg.balance_delta_mv);
+    assert(buffer[2] == cfg.balance_release_mv);
 
     req.start_addr = BMS_SCI_ADDR_EVENT_RECORD;
     req.reg_count = 4U;
@@ -645,10 +650,11 @@ static void Test_CommShouldValidateSciMultiWrite(void)
     assert(g_test_tx_stream[1] == (uint8_t)(BMS_SCI_FRAME_CMD_WRITE_MULTI | 0x80U));
     assert(g_test_tx_stream[2] == BMS_SCI_FRAME_ERROR_CMD_INVALID);
 
+    BmsComm_Init(&ctx, &cfg);
     frame[0] = BMS_SCI_FRAME_SLAVE_ADDR;
     frame[1] = BMS_SCI_FRAME_CMD_WRITE_MULTI;
     frame[2] = 0x21U;
-    frame[3] = 0x0FU;
+    frame[3] = 0x1FU;
     frame[4] = 0x00U;
     frame[5] = 0x02U;
     frame[6] = 0x04U;
@@ -665,6 +671,7 @@ static void Test_CommShouldValidateSciMultiWrite(void)
     assert(g_test_tx_stream[1] == (uint8_t)(BMS_SCI_FRAME_CMD_WRITE_MULTI | 0x80U));
     assert(g_test_tx_stream[2] == BMS_SCI_FRAME_ERROR_ADDR_INVALID);
 
+    BmsComm_Init(&ctx, &cfg);
     frame[0] = BMS_SCI_FRAME_SLAVE_ADDR;
     frame[1] = BMS_SCI_FRAME_CMD_WRITE_MULTI;
     frame[2] = 0x21U;
