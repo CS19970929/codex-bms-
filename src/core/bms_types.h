@@ -34,6 +34,15 @@ typedef enum
     BMS_POWER_SHIP
 } BmsPowerState;
 
+typedef enum
+{
+    BMS_FAULT_LEVEL_NONE = 0,
+    BMS_FAULT_LEVEL_WARN,
+    BMS_FAULT_LEVEL_PROTECT,
+    BMS_FAULT_LEVEL_LATCH,
+    BMS_FAULT_LEVEL_FATAL
+} BmsFaultLevel;
+
 typedef struct
 {
     bool afe_comm_lost;
@@ -159,6 +168,7 @@ typedef struct
     BmsAfeType afe_type;
     BmsRunState run_state;
     BmsPowerState power_state;
+    BmsFaultLevel fault_level;
     BmsSampleData sample;
     BmsFaultBits faults;
     BmsActuatorState actuator;
@@ -168,6 +178,7 @@ typedef struct
     uint32_t uptime_s;
     uint16_t idle_seconds;
     uint16_t quiet_seconds;
+    bool manual_recovery_required;
     bool comm_active;
     bool balance_allowed;
 } BmsContext;

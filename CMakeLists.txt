@@ -18,6 +18,7 @@ set(BMS_TEMPLATE_CORE_SOURCES
     src/core/bms_param_profile.c
     src/storage/bms_event_log.c
     src/storage/bms_nvram.c
+    src/storage/bms_nvram_flash_port_stub.c
     src/policy/bms_policy_protection.c
     src/policy/bms_policy_balance.c
     src/policy/bms_policy_soc.c
@@ -104,6 +105,7 @@ if(BMS_TEMPLATE_BUILD_HOST)
         src/core/bms_param_profile.c
         src/storage/bms_event_log.c
         src/storage/bms_nvram.c
+        src/storage/bms_nvram_flash_port_stub.c
         src/policy/bms_policy_protection.c
         src/policy/bms_policy_balance.c
         src/policy/bms_policy_soc.c

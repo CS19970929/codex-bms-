@@ -1,6 +1,7 @@
 #include "bms_cfg.h"
 #include "bms_event_log.h"
 #include "bms_nvram.h"
+#include "bms_nvram_flash_port.h"
 #include "bms_param_profile.h"
 #include "bms_policy_balance.h"
 #include "bms_policy_power.h"
@@ -163,6 +164,43 @@ static void Test_ParamProfileShouldProvideVariants(void)
     assert(ncm_profile->config.cell_ov_th_mv == 4250U);
 }
 
+static void Test_FaultSeverityShouldClassify(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.sample.valid = true;
+    ctx.sample.cell_count = 16U;
+    ctx.sample.temp_count = 2U;
+    ctx.sample.cell_max_mv = 3500U;
+    ctx.sample.cell_min_mv = 3400U;
+    ctx.sample.temp_dC[0] = 250;
+    ctx.sample.temp_dC[1] = 260;
+
+    ctx.faults.short_circuit = true;
+    BmsPolicyProtection_Run(&ctx, &cfg, 100U);
+    assert(ctx.fault_level == BMS_FAULT_LEVEL_LATCH);
+    assert(ctx.manual_recovery_required);
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.sample.valid = false;
+    ctx.faults.afe_comm_lost = true;
+    BmsPolicyProtection_Run(&ctx, &cfg, 100U);
+    assert(ctx.fault_level == BMS_FAULT_LEVEL_FATAL);
+}
+
+static void Test_FlashBackendShouldExposeLayout(void)
+{
+    const BmsNvramBackend *backend = BmsNvramFlash_GetBackend();
+    const BmsNvramFlashLayout *layout = BmsNvramFlash_GetLayout();
+
+    assert(backend != 0);
+    assert(layout != 0);
+    assert(layout->slot1_addr > layout->slot0_addr);
+    assert(layout->page_size != 0U);
+}
+
 int main(void)
 {
     Test_ProtectionShouldTripCellOv();
@@ -172,5 +210,7 @@ int main(void)
     Test_NvramShouldRoundTrip();
     Test_EventLogShouldCaptureTransitions();
     Test_ParamProfileShouldProvideVariants();
+    Test_FaultSeverityShouldClassify();
+    Test_FlashBackendShouldExposeLayout();
     return 0;
 }

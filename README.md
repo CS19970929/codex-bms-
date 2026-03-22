@@ -27,6 +27,8 @@
 - [STM32F0_STDPERIPH_BOARD_PORT.md](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/docs/STM32F0_STDPERIPH_BOARD_PORT.md)
 - [PARAMETER_PROFILE_MATRIX.md](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/docs/PARAMETER_PROFILE_MATRIX.md)
 - [STORAGE_AND_EVENT_STRATEGY.md](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/docs/STORAGE_AND_EVENT_STRATEGY.md)
+- [FAULT_GRADING_AND_RECOVERY.md](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/docs/FAULT_GRADING_AND_RECOVERY.md)
+- [FLASH_BACKEND_INTEGRATION.md](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/docs/FLASH_BACKEND_INTEGRATION.md)
 
 ## 外部依赖
 

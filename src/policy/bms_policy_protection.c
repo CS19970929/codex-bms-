@@ -1,5 +1,33 @@
 #include "bms_policy_protection.h"
 
+static BmsFaultLevel BmsPolicyProtection_ClassifyFaults(const BmsFaultBits *faults)
+{
+    if (faults == 0)
+    {
+        return BMS_FAULT_LEVEL_NONE;
+    }
+
+    if (faults->afe_comm_lost || faults->sensor_fault)
+    {
+        return BMS_FAULT_LEVEL_FATAL;
+    }
+
+    if (faults->short_circuit)
+    {
+        return BMS_FAULT_LEVEL_LATCH;
+    }
+
+    if (faults->cell_ov || faults->cell_uv ||
+        faults->chg_oc || faults->dsg_oc ||
+        faults->chg_ot || faults->chg_ut ||
+        faults->dsg_ot || faults->dsg_ut)
+    {
+        return BMS_FAULT_LEVEL_PROTECT;
+    }
+
+    return BMS_FAULT_LEVEL_NONE;
+}
+
 static int16_t BmsPolicy_MinTemp(const BmsSampleData *sample)
 {
     uint8_t i;
@@ -217,4 +245,17 @@ void BmsPolicyProtection_Run(BmsContext *ctx, const BmsConfig *cfg, uint16_t per
                                  ctx->faults.short_circuit ||
                                  ctx->faults.dsg_ot ||
                                  ctx->faults.dsg_ut);
+
+    ctx->fault_level = BmsPolicyProtection_ClassifyFaults(&ctx->faults);
+    ctx->manual_recovery_required = (ctx->fault_level >= BMS_FAULT_LEVEL_LATCH);
+}
+
+BmsFaultLevel BmsPolicyProtection_Classify(const BmsContext *ctx)
+{
+    if (ctx == 0)
+    {
+        return BMS_FAULT_LEVEL_NONE;
+    }
+
+    return BmsPolicyProtection_ClassifyFaults(&ctx->faults);
 }

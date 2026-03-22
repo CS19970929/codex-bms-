@@ -51,8 +51,7 @@ void BmsAlgo_UpdateRunState(BmsContext *ctx)
     {
         ctx->run_state = BMS_RUN_SHIP;
     }
-    else if (ctx->faults.cell_ov || ctx->faults.cell_uv || ctx->faults.short_circuit ||
-             ctx->faults.afe_comm_lost || ctx->faults.sensor_fault)
+    else if (ctx->fault_level >= BMS_FAULT_LEVEL_PROTECT)
     {
         ctx->run_state = BMS_RUN_FAULT;
     }
