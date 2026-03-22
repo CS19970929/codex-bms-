@@ -11,6 +11,8 @@ void BmsApp_Task1s(void);
 
 const BmsContext *BmsApp_GetContext(void);
 const BmsConfig *BmsApp_GetConfig(void);
+BmsContext *BmsApp_GetContextMutable(void);
+BmsConfig *BmsApp_GetConfigMutable(void);
 void BmsApp_SetCommActive(bool active);
 void BmsApp_ResetEventLog(void);
 void BmsApp_SetSocPermille(uint16_t soc_permille);

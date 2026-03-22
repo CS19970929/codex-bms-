@@ -1,3 +1,5 @@
+#include "bms_board.h"
+#include "bms_comm.h"
 #include "bms_cfg.h"
 #include "bms_event_log.h"
 #include "bms_nvram.h"
@@ -13,6 +15,59 @@
 
 #include <assert.h>
 #include <string.h>
+
+static uint8_t g_test_rx_stream[128];
+static uint16_t g_test_rx_len;
+static uint16_t g_test_rx_rd;
+static uint8_t g_test_tx_stream[128];
+static uint16_t g_test_tx_len;
+
+bool BmsBoard_CommReadByte(uint8_t *byte)
+{
+    if ((byte == 0) || (g_test_rx_rd >= g_test_rx_len))
+    {
+        return false;
+    }
+
+    *byte = g_test_rx_stream[g_test_rx_rd];
+    g_test_rx_rd++;
+    return true;
+}
+
+bool BmsBoard_CommWrite(const uint8_t *data, uint16_t length)
+{
+    if ((data == 0) || (length > sizeof(g_test_tx_stream)))
+    {
+        return false;
+    }
+
+    memcpy(g_test_tx_stream, data, length);
+    g_test_tx_len = length;
+    return true;
+}
+
+static uint8_t Test_CommChecksum(const uint8_t *data, uint16_t len)
+{
+    uint16_t i;
+    uint8_t sum = 0U;
+
+    for (i = 1U; i < len; ++i)
+    {
+        sum = (uint8_t)(sum + data[i]);
+    }
+
+    return sum;
+}
+
+static void Test_CommLoadRx(const uint8_t *data, uint16_t len)
+{
+    memset(g_test_rx_stream, 0, sizeof(g_test_rx_stream));
+    memcpy(g_test_rx_stream, data, len);
+    g_test_rx_len = len;
+    g_test_rx_rd = 0U;
+    memset(g_test_tx_stream, 0, sizeof(g_test_tx_stream));
+    g_test_tx_len = 0U;
+}
 
 static void Test_ProtectionShouldTripCellOv(void)
 {
@@ -420,6 +475,55 @@ static void Test_SciShouldHandleControlCommands(void)
     assert(BmsProtocolSci_IsControlCommand(0xFFFDU));
 }
 
+static void Test_CommShouldDispatchSciFrames(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    uint8_t read_frame[6];
+    uint8_t write_frame[8];
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.sample.valid = true;
+    ctx.sample.cell_count = 16U;
+    ctx.sample.temp_count = 1U;
+    ctx.sample.pack_mv = 52800U;
+    ctx.estimator.soc_permille = 650U;
+
+    BmsComm_Init(&ctx, &cfg);
+
+    read_frame[0] = 0xA5U;
+    read_frame[1] = 0x01U;
+    read_frame[2] = 0xD0U;
+    read_frame[3] = 0x00U;
+    read_frame[4] = 0x02U;
+    read_frame[5] = Test_CommChecksum(read_frame, 5U);
+
+    Test_CommLoadRx(read_frame, sizeof(read_frame));
+    BmsComm_Poll();
+    assert(g_test_tx_len == 10U);
+    assert(g_test_tx_stream[0] == 0xA5U);
+    assert(g_test_tx_stream[1] == 0x00U);
+    assert(g_test_tx_stream[4] == 0x02U);
+    assert((((uint16_t)g_test_tx_stream[5] << 8) | g_test_tx_stream[6]) == 5280U);
+    assert(ctx.comm_active);
+
+    write_frame[0] = 0xA5U;
+    write_frame[1] = 0x02U;
+    write_frame[2] = 0x10U;
+    write_frame[3] = 0x05U;
+    write_frame[4] = 0x01U;
+    write_frame[5] = 0x02U;
+    write_frame[6] = 0x58U;
+    write_frame[7] = Test_CommChecksum(write_frame, 7U);
+
+    Test_CommLoadRx(write_frame, sizeof(write_frame));
+    BmsComm_Poll();
+    assert(g_test_tx_len == 6U);
+    assert(g_test_tx_stream[0] == 0xA5U);
+    assert(g_test_tx_stream[1] == 0x00U);
+    assert(ctx.estimator.soc_permille == 600U);
+}
+
 int main(void)
 {
     Test_ProtectionShouldTripCellOv();
@@ -438,5 +542,6 @@ int main(void)
     Test_SciShouldReportAccess();
     Test_SciShouldReadIdentityBlocks();
     Test_SciShouldHandleControlCommands();
+    Test_CommShouldDispatchSciFrames();
     return 0;
 }

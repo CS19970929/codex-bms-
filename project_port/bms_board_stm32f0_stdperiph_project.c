@@ -198,11 +198,6 @@ void BmsBoard_StdPeriph_FeedWatchdog(void)
     IWDG_ReloadCounter();
 }
 
-void BmsBoard_StdPeriph_CommPoll(void)
-{
-    /* Keep protocol parsing outside BSP; this hook is for future SCI frame pump. */
-}
-
 void BmsBoard_StdPeriph_InitClock(void)
 {
     SystemInit();
@@ -233,9 +228,46 @@ void BmsBoard_FeedWatchdog(void)
     BmsBoard_StdPeriph_FeedWatchdog();
 }
 
-void BmsComm_Poll(void)
+bool BmsBoard_CommReadByte(uint8_t *byte)
 {
-    BmsBoard_StdPeriph_CommPoll();
+    if ((byte == 0) || (g_uart_rx_rd == g_uart_rx_wr))
+    {
+        return false;
+    }
+
+    *byte = g_uart_rx_buf[g_uart_rx_rd];
+    g_uart_rx_rd = (uint16_t)((g_uart_rx_rd + 1U) % BMS_BOARD_UART_RX_BUF_SIZE);
+    return true;
+}
+
+bool BmsBoard_CommWrite(const uint8_t *data, uint16_t length)
+{
+    uint16_t i;
+
+    if ((data == 0) || (length == 0U))
+    {
+        return false;
+    }
+
+#if defined(BMS_USE_STM32F0_STDPERIPH)
+    GPIO_SetBits(BMS_BOARD_RS485_DE_PORT, BMS_BOARD_RS485_DE_PIN);
+    for (i = 0U; i < length; ++i)
+    {
+        while (USART_GetFlagStatus(BMS_BOARD_RS485_USART, USART_FLAG_TXE) == RESET)
+        {
+        }
+        USART_SendData(BMS_BOARD_RS485_USART, data[i]);
+    }
+
+    while (USART_GetFlagStatus(BMS_BOARD_RS485_USART, USART_FLAG_TC) == RESET)
+    {
+    }
+    GPIO_ResetBits(BMS_BOARD_RS485_DE_PORT, BMS_BOARD_RS485_DE_PIN);
+#else
+    (void)i;
+#endif
+
+    return true;
 }
 
 void SysTick_Handler(void)

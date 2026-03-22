@@ -11,6 +11,7 @@ option(BMS_TEMPLATE_BUILD_HOST "Build host-side template check target" ON)
 option(BMS_TEMPLATE_USE_REFERENCE_SH367309 "Use reference SH367309 bridge against workspace project" OFF)
 
 set(BMS_TEMPLATE_CORE_SOURCES
+    src/comm/bms_comm.c
     src/core/bms_afe.c
     src/core/bms_algo.c
     src/core/bms_app.c
@@ -26,6 +27,8 @@ set(BMS_TEMPLATE_CORE_SOURCES
     src/policy/bms_policy_power.c
     src/app/bms_scheduler.c
     src/protocol/bms_protocol_sci.c
+    src/protocol/bms_protocol_sci_frame.c
+    src/protocol/bms_protocol_registry.c
     src/protocol/bms_protocol_sci_map.c
     src/protocol/bms_protocol_snapshot.c
     src/protocol/bms_identity.c
@@ -58,6 +61,7 @@ if(BMS_TEMPLATE_BUILD_HOST)
     target_include_directories(bms_template_host PRIVATE
         src/core
         src/app
+        src/comm
         src/storage
         src/policy
         src/protocol
@@ -82,6 +86,7 @@ add_library(bms_template_core STATIC
 target_include_directories(bms_template_core PUBLIC
     src/core
     src/app
+    src/comm
     src/storage
     src/policy
     src/protocol
@@ -104,10 +109,13 @@ if(BMS_TEMPLATE_BUILD_HOST)
         src/core/bms_algo.c
         src/core/bms_param_codec.c
         src/core/bms_param_profile.c
+        src/comm/bms_comm.c
         src/storage/bms_event_log.c
         src/storage/bms_nvram.c
         src/storage/bms_nvram_flash_port_stub.c
         src/protocol/bms_protocol_sci.c
+        src/protocol/bms_protocol_sci_frame.c
+        src/protocol/bms_protocol_registry.c
         src/protocol/bms_protocol_sci_map.c
         src/protocol/bms_protocol_snapshot.c
         src/protocol/bms_identity.c
@@ -120,6 +128,8 @@ if(BMS_TEMPLATE_BUILD_HOST)
 
     target_include_directories(bms_template_policy_smoke PRIVATE
         src/core
+        src/app
+        src/comm
         src/storage
         src/policy
         src/protocol

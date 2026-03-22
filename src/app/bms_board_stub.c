@@ -29,6 +29,15 @@ BMS_WEAK void BmsBoard_FeedWatchdog(void)
 {
 }
 
-BMS_WEAK void BmsComm_Poll(void)
+BMS_WEAK bool BmsBoard_CommReadByte(uint8_t *byte)
 {
+    (void)byte;
+    return false;
+}
+
+BMS_WEAK bool BmsBoard_CommWrite(const uint8_t *data, uint16_t length)
+{
+    (void)data;
+    (void)length;
+    return true;
 }

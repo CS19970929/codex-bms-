@@ -138,7 +138,17 @@ const BmsContext *BmsApp_GetContext(void)
     return &g_bms_ctx;
 }
 
+BmsContext *BmsApp_GetContextMutable(void)
+{
+    return &g_bms_ctx;
+}
+
 const BmsConfig *BmsApp_GetConfig(void)
+{
+    return &g_bms_cfg;
+}
+
+BmsConfig *BmsApp_GetConfigMutable(void)
 {
     return &g_bms_cfg;
 }
