@@ -27,6 +27,7 @@ set(BMS_TEMPLATE_CORE_SOURCES
     src/policy/bms_policy_power.c
     src/app/bms_scheduler.c
     src/protocol/bms_protocol_sci.c
+    src/protocol/bms_protocol_customer_frame.c
     src/protocol/bms_protocol_sci_frame.c
     src/protocol/bms_protocol_registry.c
     src/protocol/bms_protocol_sci_map.c
@@ -114,6 +115,7 @@ if(BMS_TEMPLATE_BUILD_HOST)
         src/storage/bms_nvram.c
         src/storage/bms_nvram_flash_port_stub.c
         src/protocol/bms_protocol_sci.c
+        src/protocol/bms_protocol_customer_frame.c
         src/protocol/bms_protocol_sci_frame.c
         src/protocol/bms_protocol_registry.c
         src/protocol/bms_protocol_sci_map.c

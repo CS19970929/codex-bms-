@@ -9,6 +9,8 @@
 void BmsProtocolRegistry_Init(void);
 bool BmsProtocolRegistry_Register(const BmsProtocolDriver *driver);
 void BmsProtocolRegistry_RegisterBuiltin(void);
+bool BmsProtocolRegistry_IsPossibleFrameHead(uint8_t first_byte);
+uint16_t BmsProtocolRegistry_GetExpectedLength(const uint8_t *frame, uint16_t frame_len);
 bool BmsProtocolRegistry_Dispatch(BmsContext *ctx,
                                   BmsConfig *cfg,
                                   const uint8_t *frame,

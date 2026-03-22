@@ -1,8 +1,10 @@
 #include "bms_board.h"
 #include "bms_comm.h"
+#include "bms_comm_stats.h"
 #include "bms_cfg.h"
 #include "bms_event_log.h"
 #include "bms_nvram.h"
+#include "bms_protocol_customer_frame.h"
 #include "bms_nvram_flash_port.h"
 #include "bms_param_profile.h"
 #include "bms_protocol_sci.h"
@@ -524,6 +526,45 @@ static void Test_CommShouldDispatchSciFrames(void)
     assert(ctx.estimator.soc_permille == 600U);
 }
 
+static void Test_CommShouldDispatchCustomerFrames(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    const BmsCommStats *stats;
+    uint8_t status_frame[4];
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.run_state = BMS_RUN_DISCHARGE;
+    ctx.power_state = BMS_POWER_ACTIVE;
+    ctx.fault_level = BMS_FAULT_LEVEL_WARN;
+    ctx.estimator.soc_permille = 880U;
+    ctx.sample.cell_count = 16U;
+    ctx.sample.temp_count = 2U;
+
+    BmsComm_Init(&ctx, &cfg);
+
+    status_frame[0] = BMS_CUSTOM_FRAME_SOF;
+    status_frame[1] = BMS_CUSTOM_FRAME_CMD_STATUS;
+    status_frame[2] = 0U;
+    status_frame[3] = (uint8_t)(status_frame[0] ^ status_frame[1] ^ status_frame[2]);
+
+    Test_CommLoadRx(status_frame, sizeof(status_frame));
+    BmsComm_Poll();
+
+    assert(g_test_tx_len == 11U);
+    assert(g_test_tx_stream[0] == BMS_CUSTOM_FRAME_SOF);
+    assert(g_test_tx_stream[1] == BMS_CUSTOM_FRAME_CMD_STATUS);
+    assert(g_test_tx_stream[3] == BMS_CUSTOM_FRAME_STATUS_OK);
+    assert(g_test_tx_stream[4] == BMS_RUN_DISCHARGE);
+    assert(g_test_tx_stream[5] == BMS_POWER_ACTIVE);
+    assert(g_test_tx_stream[6] == 88U);
+    assert(g_test_tx_stream[7] == BMS_FAULT_LEVEL_WARN);
+
+    stats = BmsComm_GetStats();
+    assert(stats->rx_frames_ok == 1U);
+    assert(stats->tx_frames == 1U);
+}
+
 int main(void)
 {
     Test_ProtectionShouldTripCellOv();
@@ -543,5 +584,6 @@ int main(void)
     Test_SciShouldReadIdentityBlocks();
     Test_SciShouldHandleControlCommands();
     Test_CommShouldDispatchSciFrames();
+    Test_CommShouldDispatchCustomerFrames();
     return 0;
 }

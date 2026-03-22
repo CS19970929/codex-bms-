@@ -1,4 +1,5 @@
 #include "bms_protocol_registry.h"
+#include "bms_protocol_customer_frame.h"
 #include "bms_protocol_sci_frame.h"
 
 #define BMS_PROTOCOL_REGISTRY_MAX_DRIVERS 4U
@@ -31,7 +32,26 @@ bool BmsProtocolRegistry_Register(const BmsProtocolDriver *driver)
 
 void BmsProtocolRegistry_RegisterBuiltin(void)
 {
+    (void)BmsProtocolRegistry_Register(BmsProtocolCustomerFrame_GetDriver());
     (void)BmsProtocolRegistry_Register(BmsProtocolSciFrame_GetDriver());
+}
+
+bool BmsProtocolRegistry_IsPossibleFrameHead(uint8_t first_byte)
+{
+    return (first_byte == BMS_SCI_FRAME_SOF) || (first_byte == BMS_CUSTOM_FRAME_SOF);
+}
+
+uint16_t BmsProtocolRegistry_GetExpectedLength(const uint8_t *frame, uint16_t frame_len)
+{
+    uint16_t expected_len;
+
+    expected_len = BmsProtocolCustomerFrame_GetExpectedLength(frame, frame_len);
+    if (expected_len != 0U)
+    {
+        return expected_len;
+    }
+
+    return BmsProtocolSciFrame_GetExpectedLength(frame, frame_len);
 }
 
 bool BmsProtocolRegistry_Dispatch(BmsContext *ctx,

@@ -48,6 +48,18 @@
 
 当前实现是单串口、可多协议注册。
 
+当前还增加了通讯统计接口：
+- `BmsComm_GetStats()`
+- `BmsComm_ResetStats()`
+
+统计项包括：
+- `rx_bytes`
+- `rx_frames_ok`
+- `rx_frames_drop`
+- `rx_unknown_proto`
+- `tx_frames`
+- `tx_bytes`
+
 ### 3. 协议注册层
 
 文件：
@@ -79,6 +91,23 @@
 当前模板 `SCI frame` 是模板内部适配格式，不等于你旧项目最终量产帧格式。其目的有两个：
 - 先把“串口收发链”和“协议地址映射链”解耦
 - 后续替换成你旧项目真实帧格式时，不需要改 `BmsProtocolSci_Read/Write`
+
+### 5. 客户协议示例层
+
+文件：
+- `src/protocol/bms_protocol_customer_frame.h`
+- `src/protocol/bms_protocol_customer_frame.c`
+
+说明：
+- 这是一个模板级“第二协议示例”
+- 目的不是定义最终客户协议，而是证明当前架构已经支持多协议并存
+- 当前内置两个示例命令：
+  - `HELLO`
+  - `STATUS`
+
+它的价值在于：
+- 后续新增客户协议时，可以直接复制这个文件改协议头、长度、校验和命令解析
+- 不需要再重做 `registry/comm/board`
 
 ## 当前 SCI 模板帧格式
 
@@ -112,10 +141,11 @@
 
 ### 推荐步骤
 
-1. 新增 `src/protocol/bms_protocol_customer_xxx_frame.c`
-2. 实现一个 `BmsProtocolDriver`
-3. 在 `BmsProtocolRegistry_RegisterBuiltin()` 中注册
-4. 如果协议本身还有寄存器层，再单独拆出 `bms_protocol_customer_xxx.c`
+1. 复制 `src/protocol/bms_protocol_customer_frame.c` 为新协议文件
+2. 修改 `SOF / length / checksum / cmd`
+3. 实现一个 `BmsProtocolDriver`
+4. 在 `BmsProtocolRegistry_RegisterBuiltin()` 中注册
+5. 如果协议本身还有寄存器层，再单独拆出 `bms_protocol_customer_xxx.c`
 
 ### 不建议做法
 
@@ -132,7 +162,7 @@
 - 增加帧超时和粘包处理
 - 增加串口发送队列，避免阻塞发送过久
 - 增加 `Modbus RTU / 客户私有协议 / BLE透传协议` 的并存示例
-- 增加协议统计项：`rx_ok/rx_crc_err/rx_drop/tx_ok`
+- 增加更细的统计项：`rx_crc_err / rx_timeout / tx_fail`
 - 增加权限隔离：工厂协议、客户协议、只读协议分层
 
 ## 结论
