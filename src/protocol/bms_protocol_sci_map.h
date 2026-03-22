@@ -31,12 +31,27 @@
 #define BMS_SCI_PAGE_RUNTIME_WORDS      64U
 #define BMS_SCI_PAGE_CELL_WORDS         64U
 #define BMS_SCI_PAGE_TEMP_WORDS         32U
+#define BMS_SCI_PAGE_LCD_WORDS          16U
+#define BMS_SCI_PAGE_FA_RTC_WORDS       16U
+#define BMS_SCI_PAGE_SN_WORDS           16U
+#define BMS_SCI_PAGE_CALIB_WORDS        32U
+#define BMS_SCI_PAGE_CANADD_WORDS       16U
 
+bool BmsSciMap_IsCalibPage(uint16_t start_addr);
+bool BmsSciMap_IsCanAddPage(uint16_t start_addr);
+bool BmsSciMap_IsLcdPage(uint16_t start_addr);
+bool BmsSciMap_IsFaRtcPage(uint16_t start_addr);
+bool BmsSciMap_IsSnPage(uint16_t start_addr);
 bool BmsSciMap_IsRuntimePage(uint16_t start_addr);
 bool BmsSciMap_IsCellPage(uint16_t start_addr);
 bool BmsSciMap_IsTempPage(uint16_t start_addr);
 bool BmsSciMap_IsProtectPage(uint16_t start_addr);
 bool BmsSciMap_IsOtherPage(uint16_t start_addr);
+uint16_t BmsSciMap_CalibOffset(uint16_t addr);
+uint16_t BmsSciMap_CanAddOffset(uint16_t addr);
+uint16_t BmsSciMap_LcdOffset(uint16_t addr);
+uint16_t BmsSciMap_FaRtcOffset(uint16_t addr);
+uint16_t BmsSciMap_SnOffset(uint16_t addr);
 uint16_t BmsSciMap_RuntimeOffset(uint16_t addr);
 uint16_t BmsSciMap_CellOffset(uint16_t addr);
 uint16_t BmsSciMap_TempOffset(uint16_t addr);

@@ -30,6 +30,7 @@
 - [FAULT_GRADING_AND_RECOVERY.md](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/docs/FAULT_GRADING_AND_RECOVERY.md)
 - [FLASH_BACKEND_INTEGRATION.md](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/docs/FLASH_BACKEND_INTEGRATION.md)
 - [SOC_SOH_BALANCE_ADVANCED.md](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/docs/SOC_SOH_BALANCE_ADVANCED.md)
+- [SCI_UPPER_PHASE4.md](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/docs/SCI_UPPER_PHASE4.md)
 
 ## 外部依赖
 

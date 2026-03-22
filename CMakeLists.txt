@@ -102,10 +102,15 @@ if(BMS_TEMPLATE_BUILD_HOST)
     add_executable(bms_template_policy_smoke
         tests/host/test_policy_smoke.c
         src/core/bms_algo.c
+        src/core/bms_param_codec.c
         src/core/bms_param_profile.c
         src/storage/bms_event_log.c
         src/storage/bms_nvram.c
         src/storage/bms_nvram_flash_port_stub.c
+        src/protocol/bms_protocol_sci.c
+        src/protocol/bms_protocol_sci_map.c
+        src/protocol/bms_protocol_snapshot.c
+        src/protocol/bms_identity.c
         src/policy/bms_policy_protection.c
         src/policy/bms_policy_balance.c
         src/policy/bms_policy_soc.c
@@ -117,6 +122,7 @@ if(BMS_TEMPLATE_BUILD_HOST)
         src/core
         src/storage
         src/policy
+        src/protocol
     )
 
     target_compile_options(bms_template_policy_smoke PRIVATE

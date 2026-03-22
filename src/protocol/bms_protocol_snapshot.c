@@ -81,4 +81,9 @@ void BmsProtocol_BuildSnapshot(const BmsContext *ctx, BmsProtocolSnapshot *snaps
     snapshot->cell_delta_mv = ctx->sample.cell_delta_mv;
     snapshot->balance_mask_lsw = (uint16_t)(ctx->actuator.balance_mask & 0xFFFFU);
     snapshot->fault_word0 = BmsProtocol_FaultWord0(&ctx->faults);
+    snapshot->fault_level = (uint16_t)ctx->fault_level;
+    snapshot->run_state = (uint16_t)ctx->run_state;
+    snapshot->power_state = (uint16_t)ctx->power_state;
+    snapshot->cell_count = ctx->sample.cell_count;
+    snapshot->temp_count = ctx->sample.temp_count;
 }

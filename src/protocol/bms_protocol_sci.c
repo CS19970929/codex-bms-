@@ -3,6 +3,7 @@
 #include "bms_identity.h"
 #include "bms_protocol_sci_map.h"
 #include "bms_protocol_snapshot.h"
+#include "bms_event_log.h"
 
 #include <string.h>
 
@@ -11,6 +12,93 @@
  * The future implementation must preserve the original Sci_Upper address map.
  * The protocol layer should only map addresses <-> BmsContext/BmsConfig.
  */
+
+static bool BmsProtocolSci_ReadLcdPage(const BmsContext *ctx, const BmsSciReadRequest *req)
+{
+    uint16_t page[BMS_SCI_PAGE_LCD_WORDS];
+    uint16_t i;
+    BmsProtocolSnapshot snapshot;
+
+    memset(page, 0, sizeof(page));
+    BmsProtocol_BuildSnapshot(ctx, &snapshot);
+    page[0] = snapshot.pack_voltage_10mv;
+    page[1] = snapshot.current_100ma;
+    page[2] = snapshot.soc_percent;
+    page[3] = snapshot.soh_percent;
+    page[4] = snapshot.cell_delta_mv;
+    page[5] = snapshot.temp_max_dC;
+    page[6] = snapshot.power_state;
+    page[7] = snapshot.run_state;
+
+    for (i = 0U; i < req->reg_count; ++i)
+    {
+        const uint16_t offset = (uint16_t)(BmsSciMap_LcdOffset(req->start_addr) + i);
+        if (offset >= BMS_SCI_PAGE_LCD_WORDS)
+        {
+            return false;
+        }
+        req->buffer[i] = page[offset];
+    }
+    return true;
+}
+
+static bool BmsProtocolSci_ReadFaRtcPage(const BmsContext *ctx, const BmsSciReadRequest *req)
+{
+    uint16_t page[BMS_SCI_PAGE_FA_RTC_WORDS];
+    uint16_t i;
+    BmsEventRecord record;
+
+    memset(page, 0, sizeof(page));
+    page[0] = (uint16_t)ctx->fault_level;
+    page[1] = (uint16_t)(ctx->manual_recovery_required ? 1U : 0U);
+    page[2] = (uint16_t)(ctx->uptime_s & 0xFFFFU);
+    page[3] = (uint16_t)((ctx->uptime_s >> 16) & 0xFFFFU);
+    page[4] = BmsEventLog_GetCount();
+
+    if (BmsEventLog_GetLatest(0U, &record))
+    {
+        page[8] = (uint16_t)record.code;
+        page[9] = record.detail;
+        page[10] = (uint16_t)(record.value & 0xFFFFU);
+        page[11] = (uint16_t)((record.value >> 16) & 0xFFFFU);
+    }
+
+    for (i = 0U; i < req->reg_count; ++i)
+    {
+        const uint16_t offset = (uint16_t)(BmsSciMap_FaRtcOffset(req->start_addr) + i);
+        if (offset >= BMS_SCI_PAGE_FA_RTC_WORDS)
+        {
+            return false;
+        }
+        req->buffer[i] = page[offset];
+    }
+    return true;
+}
+
+static bool BmsProtocolSci_ReadSnPage(const BmsSciReadRequest *req)
+{
+    uint16_t page[BMS_SCI_PAGE_SN_WORDS];
+    uint16_t i;
+    BmsIdentity identity;
+
+    memset(page, 0, sizeof(page));
+    BmsIdentity_GetDefault(&identity);
+    for (i = 0U; i < 8U; ++i)
+    {
+        page[i] = identity.serial_num_words[i];
+    }
+
+    for (i = 0U; i < req->reg_count; ++i)
+    {
+        const uint16_t offset = (uint16_t)(BmsSciMap_SnOffset(req->start_addr) + i);
+        if (offset >= BMS_SCI_PAGE_SN_WORDS)
+        {
+            return false;
+        }
+        req->buffer[i] = page[offset];
+    }
+    return true;
+}
 
 static bool BmsProtocolSci_ReadRuntimePage(const BmsContext *ctx, const BmsSciReadRequest *req)
 {
@@ -36,6 +124,11 @@ static bool BmsProtocolSci_ReadRuntimePage(const BmsContext *ctx, const BmsSciRe
     runtime_page[7] = snapshot.cell_delta_mv;
     runtime_page[8] = snapshot.balance_mask_lsw;
     runtime_page[9] = snapshot.fault_word0;
+    runtime_page[10] = snapshot.fault_level;
+    runtime_page[11] = snapshot.run_state;
+    runtime_page[12] = snapshot.power_state;
+    runtime_page[13] = snapshot.cell_count;
+    runtime_page[14] = snapshot.temp_count;
 
     for (i = 0U; i < req->reg_count; ++i)
     {
@@ -125,6 +218,30 @@ static bool BmsProtocolSci_ReadProtectPage(const BmsConfig *cfg, const BmsSciRea
     return true;
 }
 
+static bool BmsProtocolSci_ReadCalibPage(const BmsConfig *cfg, const BmsSciReadRequest *req)
+{
+    uint16_t page[BMS_SCI_PAGE_CALIB_WORDS];
+    uint16_t i;
+
+    memset(page, 0, sizeof(page));
+    page[0] = 1000U;
+    page[1] = 0U;
+    page[2] = 1000U;
+    page[3] = 0U;
+    page[4] = cfg->current_deadband_ma;
+
+    for (i = 0U; i < req->reg_count; ++i)
+    {
+        const uint16_t offset = (uint16_t)(BmsSciMap_CalibOffset(req->start_addr) + i);
+        if (offset >= BMS_SCI_PAGE_CALIB_WORDS)
+        {
+            return false;
+        }
+        req->buffer[i] = page[offset];
+    }
+    return true;
+}
+
 static bool BmsProtocolSci_ReadOtherPage(const BmsConfig *cfg, const BmsSciReadRequest *req)
 {
     uint16_t page[BMS_PARAM_OTHER_WORDS];
@@ -142,6 +259,29 @@ static bool BmsProtocolSci_ReadOtherPage(const BmsConfig *cfg, const BmsSciReadR
         req->buffer[i] = page[offset];
     }
 
+    return true;
+}
+
+static bool BmsProtocolSci_ReadCanAddPage(const BmsSciReadRequest *req)
+{
+    uint16_t page[BMS_SCI_PAGE_CANADD_WORDS];
+    uint16_t i;
+
+    memset(page, 0, sizeof(page));
+    page[0] = 1U;
+    page[1] = 9600U;
+    page[2] = 1U;
+    page[3] = 0U;
+
+    for (i = 0U; i < req->reg_count; ++i)
+    {
+        const uint16_t offset = (uint16_t)(BmsSciMap_CanAddOffset(req->start_addr) + i);
+        if (offset >= BMS_SCI_PAGE_CANADD_WORDS)
+        {
+            return false;
+        }
+        req->buffer[i] = page[offset];
+    }
     return true;
 }
 
@@ -187,6 +327,21 @@ bool BmsProtocolSci_ReadWithConfig(const BmsContext *ctx, const BmsConfig *cfg, 
         return false;
     }
 
+    if (BmsSciMap_IsLcdPage(req->start_addr))
+    {
+        return BmsProtocolSci_ReadLcdPage(ctx, req);
+    }
+
+    if (BmsSciMap_IsFaRtcPage(req->start_addr))
+    {
+        return BmsProtocolSci_ReadFaRtcPage(ctx, req);
+    }
+
+    if (BmsSciMap_IsSnPage(req->start_addr))
+    {
+        return BmsProtocolSci_ReadSnPage(req);
+    }
+
     if (BmsSciMap_IsRuntimePage(req->start_addr))
     {
         return BmsProtocolSci_ReadRuntimePage(ctx, req);
@@ -202,6 +357,11 @@ bool BmsProtocolSci_ReadWithConfig(const BmsContext *ctx, const BmsConfig *cfg, 
         return BmsProtocolSci_ReadTempPage(ctx, req);
     }
 
+    if ((cfg != 0) && BmsSciMap_IsCalibPage(req->start_addr))
+    {
+        return BmsProtocolSci_ReadCalibPage(cfg, req);
+    }
+
     if ((cfg != 0) && BmsSciMap_IsProtectPage(req->start_addr))
     {
         return BmsProtocolSci_ReadProtectPage(cfg, req);
@@ -210,6 +370,11 @@ bool BmsProtocolSci_ReadWithConfig(const BmsContext *ctx, const BmsConfig *cfg, 
     if ((cfg != 0) && BmsSciMap_IsOtherPage(req->start_addr))
     {
         return BmsProtocolSci_ReadOtherPage(cfg, req);
+    }
+
+    if (BmsSciMap_IsCanAddPage(req->start_addr))
+    {
+        return BmsProtocolSci_ReadCanAddPage(req);
     }
 
     if ((req->start_addr >= BMS_SCI_ADDR_SN_SERIAL_NUM) &&
@@ -230,6 +395,11 @@ bool BmsProtocolSci_Write(BmsContext *ctx, BmsConfig *cfg, const BmsSciWriteRequ
         return false;
     }
 
+    if (BmsSciMap_IsCalibPage(req->start_addr))
+    {
+        return false;
+    }
+
     if (BmsSciMap_IsProtectPage(req->start_addr))
     {
         return BmsParam_DecodeProtect(cfg, BmsSciMap_ProtectOffset(req->start_addr), req->buffer, req->reg_count);
@@ -241,4 +411,28 @@ bool BmsProtocolSci_Write(BmsContext *ctx, BmsConfig *cfg, const BmsSciWriteRequ
     }
 
     return false;
+}
+
+BmsSciAccess BmsProtocolSci_GetAccess(uint16_t start_addr)
+{
+    if (BmsSciMap_IsCalibPage(start_addr) ||
+        BmsSciMap_IsProtectPage(start_addr) ||
+        BmsSciMap_IsOtherPage(start_addr))
+    {
+        return BMS_SCI_ACCESS_RW;
+    }
+
+    if (BmsSciMap_IsCanAddPage(start_addr) ||
+        BmsSciMap_IsLcdPage(start_addr) ||
+        BmsSciMap_IsFaRtcPage(start_addr) ||
+        BmsSciMap_IsSnPage(start_addr) ||
+        BmsSciMap_IsRuntimePage(start_addr) ||
+        BmsSciMap_IsCellPage(start_addr) ||
+        BmsSciMap_IsTempPage(start_addr) ||
+        ((start_addr >= BMS_SCI_ADDR_SN_SERIAL_NUM) && (start_addr <= BMS_SCI_ADDR_SN_SOFTWARE_VER)))
+    {
+        return BMS_SCI_ACCESS_RO;
+    }
+
+    return BMS_SCI_ACCESS_NONE;
 }

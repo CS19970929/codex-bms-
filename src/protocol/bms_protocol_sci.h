@@ -17,8 +17,16 @@ typedef struct
     const uint16_t *buffer;
 } BmsSciWriteRequest;
 
+typedef enum
+{
+    BMS_SCI_ACCESS_NONE = 0,
+    BMS_SCI_ACCESS_RO,
+    BMS_SCI_ACCESS_RW
+} BmsSciAccess;
+
 bool BmsProtocolSci_Read(const BmsContext *ctx, const BmsSciReadRequest *req);
 bool BmsProtocolSci_ReadWithConfig(const BmsContext *ctx, const BmsConfig *cfg, const BmsSciReadRequest *req);
 bool BmsProtocolSci_Write(BmsContext *ctx, BmsConfig *cfg, const BmsSciWriteRequest *req);
+BmsSciAccess BmsProtocolSci_GetAccess(uint16_t start_addr);
 
 #endif

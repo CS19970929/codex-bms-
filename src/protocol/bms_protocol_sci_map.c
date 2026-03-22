@@ -2,6 +2,33 @@
 
 #include "bms_param_codec.h"
 
+bool BmsSciMap_IsCalibPage(uint16_t start_addr)
+{
+    return (start_addr >= BMS_SCI_ADDR_RW_CALIB) &&
+           (start_addr < (uint16_t)(BMS_SCI_ADDR_RW_CALIB + BMS_SCI_PAGE_CALIB_WORDS));
+}
+
+bool BmsSciMap_IsCanAddPage(uint16_t start_addr)
+{
+    return (start_addr >= BMS_SCI_ADDR_RW_OTHER_CANADD) &&
+           (start_addr < (uint16_t)(BMS_SCI_ADDR_RW_OTHER_CANADD + BMS_SCI_PAGE_CANADD_WORDS));
+}
+
+bool BmsSciMap_IsLcdPage(uint16_t start_addr)
+{
+    return start_addr == BMS_SCI_ADDR_RO_LCD;
+}
+
+bool BmsSciMap_IsFaRtcPage(uint16_t start_addr)
+{
+    return start_addr == BMS_SCI_ADDR_RO_FA_RTC;
+}
+
+bool BmsSciMap_IsSnPage(uint16_t start_addr)
+{
+    return start_addr == BMS_SCI_ADDR_SN_READ;
+}
+
 bool BmsSciMap_IsRuntimePage(uint16_t start_addr)
 {
     return (start_addr >= BMS_SCI_ADDR_RO_START0) &&
@@ -30,6 +57,31 @@ bool BmsSciMap_IsOtherPage(uint16_t start_addr)
 {
     return (start_addr >= BMS_SCI_ADDR_RW_OTHER) &&
            (start_addr < (uint16_t)(BMS_SCI_ADDR_RW_OTHER + BMS_PARAM_OTHER_WORDS));
+}
+
+uint16_t BmsSciMap_CalibOffset(uint16_t addr)
+{
+    return (uint16_t)(addr - BMS_SCI_ADDR_RW_CALIB);
+}
+
+uint16_t BmsSciMap_CanAddOffset(uint16_t addr)
+{
+    return (uint16_t)(addr - BMS_SCI_ADDR_RW_OTHER_CANADD);
+}
+
+uint16_t BmsSciMap_LcdOffset(uint16_t addr)
+{
+    return (uint16_t)(addr - BMS_SCI_ADDR_RO_LCD);
+}
+
+uint16_t BmsSciMap_FaRtcOffset(uint16_t addr)
+{
+    return (uint16_t)(addr - BMS_SCI_ADDR_RO_FA_RTC);
+}
+
+uint16_t BmsSciMap_SnOffset(uint16_t addr)
+{
+    return (uint16_t)(addr - BMS_SCI_ADDR_SN_READ);
 }
 
 uint16_t BmsSciMap_RuntimeOffset(uint16_t addr)

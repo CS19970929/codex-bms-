@@ -3,6 +3,8 @@
 #include "bms_nvram.h"
 #include "bms_nvram_flash_port.h"
 #include "bms_param_profile.h"
+#include "bms_protocol_sci.h"
+#include "bms_protocol_sci_map.h"
 #include "bms_policy_balance.h"
 #include "bms_policy_power.h"
 #include "bms_policy_protection.h"
@@ -290,6 +292,63 @@ static void Test_BalanceShouldLimitParallelCells(void)
     assert((mask & (mask - 1U) & ((mask & (mask - 1U)) - 1U)) == 0U);
 }
 
+static void Test_SciShouldExposeExtendedPages(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    uint16_t buffer[8];
+    BmsSciReadRequest req;
+
+    memset(&ctx, 0, sizeof(ctx));
+    memset(buffer, 0, sizeof(buffer));
+    ctx.sample.valid = true;
+    ctx.sample.cell_count = 16U;
+    ctx.sample.temp_count = 2U;
+    ctx.sample.pack_mv = 52800U;
+    ctx.sample.current_ma = -500;
+    ctx.estimator.soc_permille = 650U;
+    ctx.estimator.soh_permille = 970U;
+    ctx.sample.cell_max_mv = 3320U;
+    ctx.sample.cell_min_mv = 3300U;
+    ctx.sample.cell_delta_mv = 20U;
+    ctx.power_state = BMS_POWER_ACTIVE;
+    ctx.run_state = BMS_RUN_DISCHARGE;
+    ctx.fault_level = BMS_FAULT_LEVEL_PROTECT;
+    ctx.uptime_s = 1234U;
+    ctx.actuator.balance_mask = 0x0003U;
+    BmsEventLog_Init();
+    BmsEventLog_Push(ctx.uptime_s, BMS_EVENT_BOOT, 1U, 2U);
+
+    req.start_addr = BMS_SCI_ADDR_RO_LCD;
+    req.reg_count = 4U;
+    req.buffer = buffer;
+    assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
+    assert(buffer[0] != 0U);
+
+    req.start_addr = BMS_SCI_ADDR_RO_FA_RTC;
+    req.reg_count = 5U;
+    assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
+    assert(buffer[0] == BMS_FAULT_LEVEL_PROTECT);
+    assert(buffer[4] == 1U);
+
+    req.start_addr = BMS_SCI_ADDR_RW_CALIB;
+    req.reg_count = 4U;
+    assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
+    assert(buffer[0] == 1000U);
+
+    req.start_addr = BMS_SCI_ADDR_RW_OTHER_CANADD;
+    req.reg_count = 4U;
+    assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
+    assert(buffer[1] == 9600U);
+}
+
+static void Test_SciShouldReportAccess(void)
+{
+    assert(BmsProtocolSci_GetAccess(BMS_SCI_ADDR_RW_PROTECT) == BMS_SCI_ACCESS_RW);
+    assert(BmsProtocolSci_GetAccess(BMS_SCI_ADDR_RO_LCD) == BMS_SCI_ACCESS_RO);
+    assert(BmsProtocolSci_GetAccess(0x1234U) == BMS_SCI_ACCESS_NONE);
+}
+
 int main(void)
 {
     Test_ProtectionShouldTripCellOv();
@@ -304,5 +363,7 @@ int main(void)
     Test_SocShouldUseChemistrySpecificOcv();
     Test_SohShouldRejectInvalidLearningWindow();
     Test_BalanceShouldLimitParallelCells();
+    Test_SciShouldExposeExtendedPages();
+    Test_SciShouldReportAccess();
     return 0;
 }

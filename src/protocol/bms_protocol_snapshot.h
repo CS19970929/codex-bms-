@@ -15,6 +15,11 @@ typedef struct
     uint16_t cell_delta_mv;
     uint16_t balance_mask_lsw;
     uint16_t fault_word0;
+    uint16_t fault_level;
+    uint16_t run_state;
+    uint16_t power_state;
+    uint16_t cell_count;
+    uint16_t temp_count;
 } BmsProtocolSnapshot;
 
 void BmsProtocol_BuildSnapshot(const BmsContext *ctx, BmsProtocolSnapshot *snapshot);
