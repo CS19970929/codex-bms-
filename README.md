@@ -21,6 +21,10 @@
 - `tests/host/`：host 侧策略冒烟测试
 - `external/`：外部依赖目录说明
 
+当前完成度和剩余工作总览请看：
+
+- [REMAINING_WORK_AND_CLOSEOUT.md](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/docs/REMAINING_WORK_AND_CLOSEOUT.md)
+
 ## 外部依赖
 
 本模板默认使用你提供的 `STM32F0xx_StdPeriph_Driver`，建议在落地项目时用以下两种方式之一接入：
