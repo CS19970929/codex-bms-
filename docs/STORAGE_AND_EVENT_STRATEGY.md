@@ -18,6 +18,7 @@
 - `CRC32`
 - backend 抽象
 - 默认 RAM backend
+- `STM32F0xx_StdPeriph_Driver` Flash 写入骨架
 
 含义是：
 
@@ -34,6 +35,7 @@
 - power state 变化记录
 - balance mask 变化记录
 - 启动事件记录
+- 事件日志镜像导入导出
 
 当前目标不是做最终黑匣子，而是先把事件模型固定住。
 

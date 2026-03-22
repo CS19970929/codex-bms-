@@ -32,11 +32,20 @@ typedef struct
     uint32_t value;
 } BmsEventRecord;
 
+typedef struct
+{
+    uint16_t write_index;
+    uint16_t count;
+    BmsEventRecord records[BMS_EVENT_LOG_CAPACITY];
+} BmsEventLogImage;
+
 void BmsEventLog_Init(void);
 void BmsEventLog_Push(uint32_t uptime_s, BmsEventCode code, uint16_t detail, uint32_t value);
 void BmsEventLog_CaptureFaultTransitions(const BmsContext *ctx);
 void BmsEventLog_CaptureStateTransitions(const BmsContext *ctx);
 uint16_t BmsEventLog_GetCount(void);
 bool BmsEventLog_GetLatest(uint16_t index_from_latest, BmsEventRecord *record);
+void BmsEventLog_Export(BmsEventLogImage *image);
+void BmsEventLog_Import(const BmsEventLogImage *image);
 
 #endif

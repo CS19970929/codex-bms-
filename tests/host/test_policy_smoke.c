@@ -132,6 +132,7 @@ static void Test_EventLogShouldCaptureTransitions(void)
 {
     BmsContext ctx;
     BmsEventRecord record;
+    BmsEventLogImage image;
 
     memset(&ctx, 0, sizeof(ctx));
     BmsEventLog_Init();
@@ -151,6 +152,13 @@ static void Test_EventLogShouldCaptureTransitions(void)
     assert(record.code == BMS_EVENT_BALANCE_STATE_CHANGE);
     assert(BmsEventLog_GetLatest(1U, &record));
     assert(record.code == BMS_EVENT_POWER_STATE_CHANGE);
+
+    memset(&image, 0, sizeof(image));
+    BmsEventLog_Export(&image);
+    BmsEventLog_Init();
+    assert(BmsEventLog_GetCount() == 0U);
+    BmsEventLog_Import(&image);
+    assert(BmsEventLog_GetCount() >= 2U);
 }
 
 static void Test_ParamProfileShouldProvideVariants(void)

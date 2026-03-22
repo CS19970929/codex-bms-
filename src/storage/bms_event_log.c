@@ -122,3 +122,28 @@ bool BmsEventLog_GetLatest(uint16_t index_from_latest, BmsEventRecord *record)
     *record = g_event_log[idx];
     return true;
 }
+
+void BmsEventLog_Export(BmsEventLogImage *image)
+{
+    if (image == 0)
+    {
+        return;
+    }
+
+    image->write_index = g_event_log_wr;
+    image->count = g_event_log_count;
+    memcpy(image->records, g_event_log, sizeof(g_event_log));
+}
+
+void BmsEventLog_Import(const BmsEventLogImage *image)
+{
+    if (image == 0)
+    {
+        return;
+    }
+
+    memset(g_event_log, 0, sizeof(g_event_log));
+    memcpy(g_event_log, image->records, sizeof(g_event_log));
+    g_event_log_wr = (image->write_index < BMS_EVENT_LOG_CAPACITY) ? image->write_index : 0U;
+    g_event_log_count = (image->count <= BMS_EVENT_LOG_CAPACITY) ? image->count : BMS_EVENT_LOG_CAPACITY;
+}
