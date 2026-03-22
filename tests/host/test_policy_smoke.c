@@ -24,6 +24,7 @@ static uint16_t g_test_rx_len;
 static uint16_t g_test_rx_rd;
 static uint8_t g_test_tx_stream[128];
 static uint16_t g_test_tx_len;
+static BmsBoardCommStatus g_test_comm_status;
 
 bool BmsBoard_CommReadByte(uint8_t *byte)
 {
@@ -47,6 +48,16 @@ bool BmsBoard_CommWrite(const uint8_t *data, uint16_t length)
     memcpy(g_test_tx_stream, data, length);
     g_test_tx_len = length;
     return true;
+}
+
+void BmsBoard_CommGetStatus(BmsBoardCommStatus *status)
+{
+    if (status == 0)
+    {
+        return;
+    }
+
+    *status = g_test_comm_status;
 }
 
 static uint16_t Test_CommCrc16Rtu(const uint8_t *data, uint16_t len)
@@ -83,6 +94,7 @@ static void Test_CommLoadRx(const uint8_t *data, uint16_t len)
     g_test_rx_rd = 0U;
     memset(g_test_tx_stream, 0, sizeof(g_test_tx_stream));
     g_test_tx_len = 0U;
+    memset(&g_test_comm_status, 0, sizeof(g_test_comm_status));
 }
 
 static void Test_ProtectionShouldTripCellOv(void)
@@ -206,6 +218,18 @@ static void Test_PowerShouldStayActiveOnProtectFault(void)
     ctx.sample.valid = true;
     ctx.run_state = BMS_RUN_STANDBY;
     ctx.fault_level = BMS_FAULT_LEVEL_PROTECT;
+    assert(BmsPolicyPower_Decide(&ctx, &cfg) == BMS_POWER_ACTIVE);
+}
+
+static void Test_PowerShouldStayActiveWhenCommPending(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.sample.valid = true;
+    ctx.run_state = BMS_RUN_STANDBY;
+    ctx.comm_active = true;
     assert(BmsPolicyPower_Decide(&ctx, &cfg) == BMS_POWER_ACTIVE);
 }
 
@@ -785,6 +809,7 @@ int main(void)
     Test_PowerShouldStayActiveWhenCharging();
     Test_PowerShouldEnterIdleAndSleepWhenQuiet();
     Test_PowerShouldStayActiveOnProtectFault();
+    Test_PowerShouldStayActiveWhenCommPending();
     Test_NvramShouldRoundTrip();
     Test_EventLogShouldCaptureTransitions();
     Test_ParamProfileShouldProvideVariants();

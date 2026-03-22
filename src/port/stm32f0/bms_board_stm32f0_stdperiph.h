@@ -1,6 +1,8 @@
 #ifndef BMS_BOARD_STM32F0_STDPERIPH_H
 #define BMS_BOARD_STM32F0_STDPERIPH_H
 
+#include "bms_board.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -44,6 +46,7 @@ void BmsBoard_StdPeriph_SetRs485Direction(bool tx_enable);
 bool BmsBoard_StdPeriph_UartWriteByte(uint8_t byte);
 bool BmsBoard_StdPeriph_UartReadByte(uint8_t *byte);
 void BmsBoard_StdPeriph_ClearRxBuffer(void);
+void BmsBoard_StdPeriph_GetCommStatus(BmsBoardCommStatus *status);
 #endif
 
 void BmsBoard_StdPeriph_InitClock(void);
@@ -53,6 +56,5 @@ void BmsBoard_StdPeriph_InitRs485Uart(void);
 void BmsBoard_StdPeriph_InitWatchdog(void);
 uint32_t BmsBoard_StdPeriph_GetMsTick(void);
 void BmsBoard_StdPeriph_FeedWatchdog(void);
-void BmsBoard_StdPeriph_CommPoll(void);
 
 #endif

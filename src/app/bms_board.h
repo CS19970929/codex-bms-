@@ -6,6 +6,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+typedef struct
+{
+    uint16_t rx_pending_bytes;
+    uint16_t rx_overflow_count;
+    bool tx_busy;
+    bool wake_event;
+} BmsBoardCommStatus;
+
 void BmsBoard_InitMcu(void);
 void BmsBoard_InitPeripherals(void);
 uint32_t BmsBoard_GetMsTick(void);
@@ -15,5 +23,6 @@ void BmsBoard_EnterLowPower(BmsPowerState target_state);
 void BmsBoard_NotifyWakeup(BmsPowerState previous_state);
 bool BmsBoard_CommReadByte(uint8_t *byte);
 bool BmsBoard_CommWrite(const uint8_t *data, uint16_t length);
+void BmsBoard_CommGetStatus(BmsBoardCommStatus *status);
 
 #endif

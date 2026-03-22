@@ -56,3 +56,16 @@ BMS_WEAK bool BmsBoard_CommWrite(const uint8_t *data, uint16_t length)
     (void)length;
     return true;
 }
+
+BMS_WEAK void BmsBoard_CommGetStatus(BmsBoardCommStatus *status)
+{
+    if (status == 0)
+    {
+        return;
+    }
+
+    status->rx_pending_bytes = 0U;
+    status->rx_overflow_count = 0U;
+    status->tx_busy = false;
+    status->wake_event = false;
+}

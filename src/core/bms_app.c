@@ -115,7 +115,10 @@ void BmsApp_Init(BmsAfeType afe_type)
 
 void BmsApp_Task10ms(void)
 {
-    g_bms_ctx.comm_active = false;
+    BmsBoardCommStatus comm_status;
+
+    BmsBoard_CommGetStatus(&comm_status);
+    g_bms_ctx.comm_active = comm_status.tx_busy || comm_status.wake_event || (comm_status.rx_pending_bytes != 0U);
 }
 
 void BmsApp_Task100ms(void)

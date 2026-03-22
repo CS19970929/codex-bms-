@@ -80,6 +80,8 @@ static volatile uint8_t g_uart_rx_buf[BMS_BOARD_UART_RX_BUF_SIZE];
 static volatile uint16_t g_uart_rx_wr;
 static volatile uint16_t g_uart_rx_rd;
 static volatile uint16_t g_uart_rx_overflow;
+static volatile bool g_uart_tx_busy;
+static volatile bool g_uart_wake_event;
 
 static const BmsBoardRs485UartConfig g_rs485_uart_cfg =
 {
@@ -152,6 +154,8 @@ static void BmsBoard_UartPushRx(uint8_t byte)
 {
     uint16_t next = (uint16_t)((g_uart_rx_wr + 1U) % BMS_BOARD_UART_RX_BUF_SIZE);
 
+    g_uart_wake_event = true;
+
     if (next != g_uart_rx_rd)
     {
         g_uart_rx_buf[g_uart_rx_wr] = byte;
@@ -161,6 +165,16 @@ static void BmsBoard_UartPushRx(uint8_t byte)
     {
         g_uart_rx_overflow++;
     }
+}
+
+static uint16_t BmsBoard_GetRxPendingBytes(void)
+{
+    if (g_uart_rx_wr >= g_uart_rx_rd)
+    {
+        return (uint16_t)(g_uart_rx_wr - g_uart_rx_rd);
+    }
+
+    return (uint16_t)(BMS_BOARD_UART_RX_BUF_SIZE - g_uart_rx_rd + g_uart_rx_wr);
 }
 
 static void BmsBoard_SetAfeWakePin(bool wake_active)
@@ -218,6 +232,20 @@ void BmsBoard_StdPeriph_ClearRxBuffer(void)
     g_uart_rx_rd = 0U;
     g_uart_rx_wr = 0U;
     g_uart_rx_overflow = 0U;
+    g_uart_wake_event = false;
+}
+
+void BmsBoard_StdPeriph_GetCommStatus(BmsBoardCommStatus *status)
+{
+    if (status == 0)
+    {
+        return;
+    }
+
+    status->rx_pending_bytes = BmsBoard_GetRxPendingBytes();
+    status->rx_overflow_count = g_uart_rx_overflow;
+    status->tx_busy = g_uart_tx_busy;
+    status->wake_event = g_uart_wake_event;
 }
 
 void BmsBoard_StdPeriph_InitTick(uint32_t sysclk_hz)
@@ -352,12 +380,33 @@ void BmsBoard_PreparePowerState(BmsPowerState target_state)
 
 void BmsBoard_EnterLowPower(BmsPowerState target_state)
 {
+    BmsBoardCommStatus comm_status;
+
     if ((target_state != BMS_POWER_IDLE) && (target_state != BMS_POWER_SLEEP))
     {
         return;
     }
 
-    PWR_EnterSleepMode(PWR_SLEEPEntry_WFI);
+    BmsBoard_StdPeriph_GetCommStatus(&comm_status);
+    if (comm_status.tx_busy || (comm_status.rx_pending_bytes != 0U))
+    {
+        return;
+    }
+
+    if (target_state == BMS_POWER_IDLE)
+    {
+        PWR_EnterSleepMode(PWR_SLEEPEntry_WFI);
+        return;
+    }
+
+    SysTick->CTRL &= ~SysTick_CTRL_TICKINT_Msk;
+    PWR_ClearFlag(PWR_FLAG_WU);
+    PWR_EnterSTOPMode(PWR_Regulator_LowPower, PWR_STOPEntry_WFI);
+    SystemCoreClockUpdate();
+    g_project_sysclk_hz = (SystemCoreClock != 0U) ? SystemCoreClock : BMS_BOARD_SYSCLK_HZ;
+    BmsBoard_StdPeriph_InitTick(g_project_sysclk_hz);
+    BmsBoard_StdPeriph_InitRs485Uart();
+    BmsBoard_StdPeriph_SetRs485Direction(false);
 }
 
 void BmsBoard_NotifyWakeup(BmsPowerState previous_state)
@@ -365,6 +414,7 @@ void BmsBoard_NotifyWakeup(BmsPowerState previous_state)
     (void)previous_state;
     BmsBoard_SetAfeWakePin(true);
     BmsBoard_StdPeriph_SetRs485Direction(false);
+    g_uart_wake_event = false;
 }
 
 bool BmsBoard_CommReadByte(uint8_t *byte)
@@ -382,6 +432,7 @@ bool BmsBoard_CommWrite(const uint8_t *data, uint16_t length)
     }
 
 #if defined(BMS_USE_STM32F0_STDPERIPH)
+    g_uart_tx_busy = true;
     BmsBoard_StdPeriph_SetRs485Direction(true);
     for (i = 0U; i < length; ++i)
     {
@@ -392,11 +443,17 @@ bool BmsBoard_CommWrite(const uint8_t *data, uint16_t length)
     {
     }
     BmsBoard_StdPeriph_SetRs485Direction(false);
+    g_uart_tx_busy = false;
 #else
     (void)i;
 #endif
 
     return true;
+}
+
+void BmsBoard_CommGetStatus(BmsBoardCommStatus *status)
+{
+    BmsBoard_StdPeriph_GetCommStatus(status);
 }
 
 void SysTick_Handler(void)
@@ -477,6 +534,19 @@ uint32_t BmsBoard_GetMsTick(void)
 
 void BmsBoard_FeedWatchdog(void)
 {
+}
+
+void BmsBoard_CommGetStatus(BmsBoardCommStatus *status)
+{
+    if (status == 0)
+    {
+        return;
+    }
+
+    status->rx_pending_bytes = 0U;
+    status->rx_overflow_count = 0U;
+    status->tx_busy = false;
+    status->wake_event = false;
 }
 
 void BmsComm_Poll(void)

@@ -1,0 +1,112 @@
+# 低功耗逻辑、策略、驱动说明
+
+## 1. 设计目标
+
+这份模板里的低功耗不是单纯“空闲就睡”，而是按保护板主流做法，拆成三层：
+
+- 策略层：决定什么时候允许降功耗
+- 执行层：决定 AFE 和 MOS 进入什么工作模式
+- 板级驱动层：决定 MCU 进入 `Sleep/Stop` 哪一级，并负责唤醒恢复
+
+核心原则：
+
+- 安全优先：任何 `PROTECT/LATCH/FATAL` 级故障、采样无效、手动恢复场景都不允许深睡
+- 客户体验优先：有通讯、有充电器、有负载、有均衡时不贸然进深睡
+- AFE 与 MCU 解耦：AFE 的 `IDLE/SLEEP/SHIP` 和 MCU 的 `Sleep/Stop` 不是一回事，必须分层控制
+
+## 2. 当前状态机
+
+模板当前保留 4 个功耗态：
+
+- `ACTIVE`
+- `IDLE`
+- `SLEEP`
+- `SHIP`
+
+对应关系如下：
+
+- `ACTIVE`
+  - AFE `Wake`
+  - MCU 正常运行
+- `IDLE`
+  - AFE `Idle`
+  - MCU `Sleep(WFI)`
+  - 用于短时静置、快速唤醒
+- `SLEEP`
+  - AFE `Sleep`
+  - MCU `Stop(WFI)`
+  - 用于较长时间静置
+- `SHIP`
+  - AFE `Ship`
+  - MCU 板级最深关断占位
+  - 当前模板保留接口，不直接做固定实现
+
+## 3. 策略层判定
+
+当前 [bms_policy_power.c](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/src/policy/bms_policy_power.c) 的主判定条件是：
+
+- 电流必须小于 `sleep_current_th_ma`
+- 不允许检测到 `charger_present/load_present`
+- 不允许 `comm_active`
+- 不允许均衡中
+- `SLEEP` 额外要求运行态处于 `BOOT/STANDBY`
+- 有 `afe_comm_lost/sensor_fault/manual_recovery_required/fault_level>=PROTECT` 时强制回 `ACTIVE`
+
+延时策略：
+
+- 满足静置条件先累计 `idle_seconds`
+- 满足更严格静置条件再累计 `quiet_seconds`
+- 先进入 `IDLE`
+- 继续静置达到阈值后再进入 `SLEEP`
+
+## 4. 驱动层实现
+
+板级实现位于：
+
+- [bms_board_stm32f0_stdperiph_project.c](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/project_port/bms_board_stm32f0_stdperiph_project.c)
+
+当前已实现：
+
+- `BmsBoard_PreparePowerState()`
+  - 调整 `RS485 DE`
+  - 控制 `AFE_WAKE`
+- `BmsBoard_EnterLowPower()`
+  - `IDLE -> PWR_EnterSleepMode(WFI)`
+  - `SLEEP -> PWR_EnterSTOPMode(LowPowerRegulator, WFI)`
+  - `STOP` 唤醒后恢复 `SystemCoreClock/SysTick/UART`
+- `BmsBoard_NotifyWakeup()`
+  - 恢复 `AFE_WAKE`
+  - 恢复 `RS485` 接收态
+  - 清除串口唤醒标记
+
+## 5. 串口驱动与低功耗协同
+
+当前串口驱动已经提供板级状态接口：
+
+- `BmsBoard_CommGetStatus()`
+
+返回状态包括：
+
+- `rx_pending_bytes`
+- `rx_overflow_count`
+- `tx_busy`
+- `wake_event`
+
+低功耗协同规则：
+
+- 串口有待处理接收数据时，不进入 `Sleep/Stop`
+- 串口发送中时，不进入 `Sleep/Stop`
+- `RXNE` 中断到来时置位 `wake_event`
+- 主控 `10ms` 任务读取串口状态，并将其并入 `comm_active`
+
+这意味着后续新增客户协议时，不需要单独改低功耗策略；只要协议共用这套串口驱动，低功耗链路天然兼容。
+
+## 6. 当前边界
+
+这版已经是工程化骨架，但还不是最终量产版本，主要还差：
+
+- `EXTI/USART wake source` 的项目级精确配置
+- `STOP` 后更完整的时钟树恢复
+- `SHIP` 模式对应的板级掉电/锁存控制
+- 通讯活跃度更细粒度统计，例如“最近一帧时间戳”
+- 结合真实硬件验证 `AFE_WAKE` 极性和休眠电流

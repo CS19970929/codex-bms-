@@ -17,6 +17,7 @@
 - `GPIO` 输出口初始化
 - `USART1 + RS485 DE` 基础初始化
 - `USART RXNE` 中断入口
+- `RX ring buffer + 驱动状态接口`
 - `IWDG` 初始化与喂狗
 - `BmsBoard_InitMcu / InitPeripherals / GetMsTick / FeedWatchdog` 通用入口
 - `BmsBoard_PreparePowerState / EnterLowPower / NotifyWakeup` 低功耗板级钩子
@@ -67,15 +68,17 @@
 
 - 时钟树还没有做成“多外部晶振/PLL 档位”切换
 - `USART IRQ` 里已有接收缓存入口，协议收发已在上层 `comm/protocol` 处理
+- `STOP` 唤醒源还没有按项目做成最终版 `EXTI/USART wakeup` 组合
 - 没有 `DMA`
 - 没有 `EXTI`
 - 没有 `ADC / NTC / 继电器 / 充电器检测` 等板级采样链
 - `HardFault/assert` 处理还没有落项目级异常策略
-- 低功耗当前使用 `PWR_EnterSleepMode(WFI)` 骨架，还没细分 `Sleep/Stop/Standby`
+- 低功耗已经细分为 `IDLE -> Sleep(WFI)`、`SLEEP -> Stop(WFI)`，但 `SHIP` 仍是项目级占位
 
 ## 6. 建议下一步
 
 1. 先按真实原理图替换上面的 GPIO/UART 宏
-2. 再把 `Sci_Upper` 收发缓冲接到 `USART IRQ + RS485 DE`
-3. 再补 `Flash nvram / 事件记录 / fault log`
-4. 最后做整机回放测试
+2. 再按硬件设计补 `EXTI/USART` 唤醒源
+3. 再把 `Sci_Upper` 收发缓冲接到 `USART IRQ + RS485 DE`
+4. 再补 `Flash nvram / 事件记录 / fault log`
+5. 最后做整机回放测试
