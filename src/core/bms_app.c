@@ -9,44 +9,76 @@
 #include "bms_param_profile.h"
 #include "bms_event_log.h"
 #include "bms_nvram.h"
+#include "bms_board.h"
 
 #include <string.h>
 
 static BmsContext g_bms_ctx;
 static BmsConfig g_bms_cfg = BMS_DEFAULT_CONFIG;
 static uint8_t g_bms_save_divider;
+static BmsPowerState g_bms_applied_power_state = BMS_POWER_ACTIVE;
 
 static void BmsApp_ApplyPowerState(void)
 {
+    const bool state_changed = (g_bms_applied_power_state != g_bms_ctx.power_state);
+
+    if (state_changed)
+    {
+        if (g_bms_ctx.power_state == BMS_POWER_ACTIVE)
+        {
+            BmsBoard_NotifyWakeup(g_bms_applied_power_state);
+        }
+        else
+        {
+            BmsBoard_PreparePowerState(g_bms_ctx.power_state);
+        }
+    }
+
     switch (g_bms_ctx.power_state)
     {
     case BMS_POWER_ACTIVE:
-        (void)BmsAfe_Wake();
+        if (state_changed)
+        {
+            (void)BmsAfe_Wake();
+        }
         break;
 
     case BMS_POWER_IDLE:
-        (void)BmsAfe_EnterIdle();
+        if (state_changed)
+        {
+            (void)BmsAfe_EnterIdle();
+        }
+        BmsBoard_EnterLowPower(BMS_POWER_IDLE);
         break;
 
     case BMS_POWER_SLEEP:
         g_bms_ctx.actuator.balance_mask = 0U;
         (void)BmsAfe_SetBalanceMask(0U);
-        (void)BmsAfe_EnterSleep();
+        if (state_changed)
+        {
+            (void)BmsAfe_EnterSleep();
+        }
+        BmsBoard_EnterLowPower(BMS_POWER_SLEEP);
         break;
 
     case BMS_POWER_SHIP:
-        g_bms_ctx.actuator.balance_mask = 0U;
-        g_bms_ctx.actuator.chg_enable = false;
-        g_bms_ctx.actuator.dsg_enable = false;
-        (void)BmsAfe_SetBalanceMask(0U);
-        (void)BmsAfe_SetChargeEnable(false);
-        (void)BmsAfe_SetDischargeEnable(false);
-        (void)BmsAfe_EnterShip();
+        if (state_changed)
+        {
+            g_bms_ctx.actuator.balance_mask = 0U;
+            g_bms_ctx.actuator.chg_enable = false;
+            g_bms_ctx.actuator.dsg_enable = false;
+            (void)BmsAfe_SetBalanceMask(0U);
+            (void)BmsAfe_SetChargeEnable(false);
+            (void)BmsAfe_SetDischargeEnable(false);
+            (void)BmsAfe_EnterShip();
+        }
         break;
 
     default:
         break;
     }
+
+    g_bms_applied_power_state = g_bms_ctx.power_state;
 }
 
 void BmsApp_Init(BmsAfeType afe_type)
@@ -70,6 +102,7 @@ void BmsApp_Init(BmsAfeType afe_type)
     g_bms_ctx.estimator.soh_permille = 1000U;
     g_bms_ctx.estimator.learned_capacity_mah = g_bms_cfg.nominal_capacity_mah;
     g_bms_ctx.estimator.coulomb_mah_x100 = (uint32_t)g_bms_cfg.nominal_capacity_mah * 50U;
+    g_bms_applied_power_state = BMS_POWER_ACTIVE;
 
     BmsEventLog_Init();
     (void)BmsNvram_Load(&g_bms_cfg, &g_bms_ctx.estimator);

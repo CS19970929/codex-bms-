@@ -18,7 +18,8 @@
 - `USART1 + RS485 DE` 基础初始化
 - `USART RXNE` 中断入口
 - `IWDG` 初始化与喂狗
-- `BmsBoard_InitMcu / InitPeripherals / GetMsTick / FeedWatchdog / CommPoll` 通用入口
+- `BmsBoard_InitMcu / InitPeripherals / GetMsTick / FeedWatchdog` 通用入口
+- `BmsBoard_PreparePowerState / EnterLowPower / NotifyWakeup` 低功耗板级钩子
 
 ## 3. 默认假设
 
@@ -65,11 +66,12 @@
 虽然这版已经不是空壳，但还没到最终量产 BSP：
 
 - 时钟树还没有做成“多外部晶振/PLL 档位”切换
-- `USART IRQ` 里只有接收缓存入口，还没有挂到完整 `Sci_Upper` 协议收发状态机
+- `USART IRQ` 里已有接收缓存入口，协议收发已在上层 `comm/protocol` 处理
 - 没有 `DMA`
 - 没有 `EXTI`
 - 没有 `ADC / NTC / 继电器 / 充电器检测` 等板级采样链
 - `HardFault/assert` 处理还没有落项目级异常策略
+- 低功耗当前使用 `PWR_EnterSleepMode(WFI)` 骨架，还没细分 `Sleep/Stop/Standby`
 
 ## 6. 建议下一步
 

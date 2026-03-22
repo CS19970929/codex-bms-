@@ -21,6 +21,7 @@ static uint32_t g_project_sysclk_hz = 8000000UL;
 #include "stm32f0xx_usart.h"
 #include "stm32f0xx_iwdg.h"
 #include "stm32f0xx_misc.h"
+#include "stm32f0xx_pwr.h"
 
 #ifndef BMS_BOARD_SYSCLK_HZ
 #define BMS_BOARD_SYSCLK_HZ 8000000UL
@@ -56,6 +57,10 @@ static uint32_t g_project_sysclk_hz = 8000000UL;
 #define BMS_BOARD_RS485_DE_PIN GPIO_Pin_1
 #endif
 
+#ifndef BMS_BOARD_RS485_DE_ACTIVE_HIGH
+#define BMS_BOARD_RS485_DE_ACTIVE_HIGH 1
+#endif
+
 #ifndef BMS_BOARD_AFE_WAKE_PORT
 #define BMS_BOARD_AFE_WAKE_PORT GPIOB
 #define BMS_BOARD_AFE_WAKE_PIN GPIO_Pin_0
@@ -74,6 +79,35 @@ static uint32_t g_project_sysclk_hz = 8000000UL;
 static volatile uint8_t g_uart_rx_buf[BMS_BOARD_UART_RX_BUF_SIZE];
 static volatile uint16_t g_uart_rx_wr;
 static volatile uint16_t g_uart_rx_rd;
+static volatile uint16_t g_uart_rx_overflow;
+
+static const BmsBoardRs485UartConfig g_rs485_uart_cfg =
+{
+    BMS_BOARD_RS485_USART,
+    BMS_BOARD_RS485_USART_IRQn,
+    BMS_BOARD_RS485_BAUDRATE,
+    BMS_BOARD_RS485_USART_APB_CLOCK,
+    BMS_BOARD_RS485_USART_APB_CLOCK_CMD,
+    {
+        BMS_BOARD_RS485_TX_PORT,
+        BMS_BOARD_RS485_TX_PIN,
+        BMS_BOARD_RS485_TX_PIN_SOURCE,
+        BMS_BOARD_RS485_TX_AF
+    },
+    {
+        BMS_BOARD_RS485_RX_PORT,
+        BMS_BOARD_RS485_RX_PIN,
+        BMS_BOARD_RS485_RX_PIN_SOURCE,
+        BMS_BOARD_RS485_RX_AF
+    },
+    BMS_BOARD_RS485_DE_PORT,
+    BMS_BOARD_RS485_DE_PIN,
+#if (BMS_BOARD_RS485_DE_ACTIVE_HIGH != 0)
+    true
+#else
+    false
+#endif
+};
 
 static void BmsBoard_EnableGpioClock(GPIO_TypeDef *port)
 {
@@ -123,6 +157,67 @@ static void BmsBoard_UartPushRx(uint8_t byte)
         g_uart_rx_buf[g_uart_rx_wr] = byte;
         g_uart_rx_wr = next;
     }
+    else
+    {
+        g_uart_rx_overflow++;
+    }
+}
+
+static void BmsBoard_SetAfeWakePin(bool wake_active)
+{
+    if (wake_active)
+    {
+        GPIO_SetBits(BMS_BOARD_AFE_WAKE_PORT, BMS_BOARD_AFE_WAKE_PIN);
+    }
+    else
+    {
+        GPIO_ResetBits(BMS_BOARD_AFE_WAKE_PORT, BMS_BOARD_AFE_WAKE_PIN);
+    }
+}
+
+const BmsBoardRs485UartConfig *BmsBoard_StdPeriph_GetRs485Config(void)
+{
+    return &g_rs485_uart_cfg;
+}
+
+void BmsBoard_StdPeriph_SetRs485Direction(bool tx_enable)
+{
+    if (g_rs485_uart_cfg.de_active_high == tx_enable)
+    {
+        GPIO_SetBits(g_rs485_uart_cfg.de_port, g_rs485_uart_cfg.de_pin);
+    }
+    else
+    {
+        GPIO_ResetBits(g_rs485_uart_cfg.de_port, g_rs485_uart_cfg.de_pin);
+    }
+}
+
+bool BmsBoard_StdPeriph_UartWriteByte(uint8_t byte)
+{
+    while (USART_GetFlagStatus(g_rs485_uart_cfg.instance, USART_FLAG_TXE) == RESET)
+    {
+    }
+    USART_SendData(g_rs485_uart_cfg.instance, byte);
+    return true;
+}
+
+bool BmsBoard_StdPeriph_UartReadByte(uint8_t *byte)
+{
+    if ((byte == 0) || (g_uart_rx_rd == g_uart_rx_wr))
+    {
+        return false;
+    }
+
+    *byte = g_uart_rx_buf[g_uart_rx_rd];
+    g_uart_rx_rd = (uint16_t)((g_uart_rx_rd + 1U) % BMS_BOARD_UART_RX_BUF_SIZE);
+    return true;
+}
+
+void BmsBoard_StdPeriph_ClearRxBuffer(void)
+{
+    g_uart_rx_rd = 0U;
+    g_uart_rx_wr = 0U;
+    g_uart_rx_overflow = 0U;
 }
 
 void BmsBoard_StdPeriph_InitTick(uint32_t sysclk_hz)
@@ -133,7 +228,9 @@ void BmsBoard_StdPeriph_InitTick(uint32_t sysclk_hz)
 
 void BmsBoard_StdPeriph_InitGpio(void)
 {
-    BmsBoard_InitOutputPin(BMS_BOARD_RS485_DE_PORT, BMS_BOARD_RS485_DE_PIN, Bit_RESET);
+    BmsBoard_InitOutputPin(g_rs485_uart_cfg.de_port,
+                           g_rs485_uart_cfg.de_pin,
+                           g_rs485_uart_cfg.de_active_high ? Bit_RESET : Bit_SET);
     BmsBoard_InitOutputPin(BMS_BOARD_AFE_WAKE_PORT, BMS_BOARD_AFE_WAKE_PIN, Bit_SET);
 }
 
@@ -143,37 +240,38 @@ void BmsBoard_StdPeriph_InitRs485Uart(void)
     USART_InitTypeDef usart_init;
     NVIC_InitTypeDef nvic_init;
 
-    BmsBoard_EnableGpioClock(BMS_BOARD_RS485_TX_PORT);
-    BmsBoard_EnableGpioClock(BMS_BOARD_RS485_RX_PORT);
-    BMS_BOARD_RS485_USART_APB_CLOCK_CMD(BMS_BOARD_RS485_USART_APB_CLOCK, ENABLE);
+    BmsBoard_EnableGpioClock(g_rs485_uart_cfg.tx.port);
+    BmsBoard_EnableGpioClock(g_rs485_uart_cfg.rx.port);
+    g_rs485_uart_cfg.apb_clock_cmd(g_rs485_uart_cfg.apb_clock, ENABLE);
 
     GPIO_StructInit(&gpio_init);
-    gpio_init.GPIO_Pin = BMS_BOARD_RS485_TX_PIN;
+    gpio_init.GPIO_Pin = g_rs485_uart_cfg.tx.pin;
     gpio_init.GPIO_Mode = GPIO_Mode_AF;
     gpio_init.GPIO_OType = GPIO_OType_PP;
     gpio_init.GPIO_PuPd = GPIO_PuPd_UP;
     gpio_init.GPIO_Speed = GPIO_Speed_Level_2;
-    GPIO_Init(BMS_BOARD_RS485_TX_PORT, &gpio_init);
+    GPIO_Init(g_rs485_uart_cfg.tx.port, &gpio_init);
 
-    gpio_init.GPIO_Pin = BMS_BOARD_RS485_RX_PIN;
-    GPIO_Init(BMS_BOARD_RS485_RX_PORT, &gpio_init);
+    gpio_init.GPIO_Pin = g_rs485_uart_cfg.rx.pin;
+    GPIO_Init(g_rs485_uart_cfg.rx.port, &gpio_init);
 
-    GPIO_PinAFConfig(BMS_BOARD_RS485_TX_PORT, BMS_BOARD_RS485_TX_PIN_SOURCE, BMS_BOARD_RS485_TX_AF);
-    GPIO_PinAFConfig(BMS_BOARD_RS485_RX_PORT, BMS_BOARD_RS485_RX_PIN_SOURCE, BMS_BOARD_RS485_RX_AF);
+    GPIO_PinAFConfig(g_rs485_uart_cfg.tx.port, g_rs485_uart_cfg.tx.pin_source, g_rs485_uart_cfg.tx.af);
+    GPIO_PinAFConfig(g_rs485_uart_cfg.rx.port, g_rs485_uart_cfg.rx.pin_source, g_rs485_uart_cfg.rx.af);
 
     USART_StructInit(&usart_init);
-    usart_init.USART_BaudRate = BMS_BOARD_RS485_BAUDRATE;
+    usart_init.USART_BaudRate = g_rs485_uart_cfg.baudrate;
     usart_init.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;
     usart_init.USART_WordLength = USART_WordLength_8b;
     usart_init.USART_StopBits = USART_StopBits_1;
     usart_init.USART_Parity = USART_Parity_No;
     usart_init.USART_HardwareFlowControl = USART_HardwareFlowControl_None;
-    USART_Init(BMS_BOARD_RS485_USART, &usart_init);
+    USART_Init(g_rs485_uart_cfg.instance, &usart_init);
 
-    USART_ITConfig(BMS_BOARD_RS485_USART, USART_IT_RXNE, ENABLE);
-    USART_Cmd(BMS_BOARD_RS485_USART, ENABLE);
+    USART_ITConfig(g_rs485_uart_cfg.instance, USART_IT_RXNE, ENABLE);
+    USART_Cmd(g_rs485_uart_cfg.instance, ENABLE);
+    BmsBoard_StdPeriph_ClearRxBuffer();
 
-    nvic_init.NVIC_IRQChannel = BMS_BOARD_RS485_USART_IRQn;
+    nvic_init.NVIC_IRQChannel = g_rs485_uart_cfg.irqn;
     nvic_init.NVIC_IRQChannelPriority = 1U;
     nvic_init.NVIC_IRQChannelCmd = ENABLE;
     NVIC_Init(&nvic_init);
@@ -228,16 +326,50 @@ void BmsBoard_FeedWatchdog(void)
     BmsBoard_StdPeriph_FeedWatchdog();
 }
 
-bool BmsBoard_CommReadByte(uint8_t *byte)
+void BmsBoard_PreparePowerState(BmsPowerState target_state)
 {
-    if ((byte == 0) || (g_uart_rx_rd == g_uart_rx_wr))
+    switch (target_state)
     {
-        return false;
+    case BMS_POWER_ACTIVE:
+        BmsBoard_SetAfeWakePin(true);
+        break;
+
+    case BMS_POWER_IDLE:
+        BmsBoard_StdPeriph_SetRs485Direction(false);
+        BmsBoard_SetAfeWakePin(true);
+        break;
+
+    case BMS_POWER_SLEEP:
+    case BMS_POWER_SHIP:
+        BmsBoard_StdPeriph_SetRs485Direction(false);
+        BmsBoard_SetAfeWakePin(false);
+        break;
+
+    default:
+        break;
+    }
+}
+
+void BmsBoard_EnterLowPower(BmsPowerState target_state)
+{
+    if ((target_state != BMS_POWER_IDLE) && (target_state != BMS_POWER_SLEEP))
+    {
+        return;
     }
 
-    *byte = g_uart_rx_buf[g_uart_rx_rd];
-    g_uart_rx_rd = (uint16_t)((g_uart_rx_rd + 1U) % BMS_BOARD_UART_RX_BUF_SIZE);
-    return true;
+    PWR_EnterSleepMode(PWR_SLEEPEntry_WFI);
+}
+
+void BmsBoard_NotifyWakeup(BmsPowerState previous_state)
+{
+    (void)previous_state;
+    BmsBoard_SetAfeWakePin(true);
+    BmsBoard_StdPeriph_SetRs485Direction(false);
+}
+
+bool BmsBoard_CommReadByte(uint8_t *byte)
+{
+    return BmsBoard_StdPeriph_UartReadByte(byte);
 }
 
 bool BmsBoard_CommWrite(const uint8_t *data, uint16_t length)
@@ -250,19 +382,16 @@ bool BmsBoard_CommWrite(const uint8_t *data, uint16_t length)
     }
 
 #if defined(BMS_USE_STM32F0_STDPERIPH)
-    GPIO_SetBits(BMS_BOARD_RS485_DE_PORT, BMS_BOARD_RS485_DE_PIN);
+    BmsBoard_StdPeriph_SetRs485Direction(true);
     for (i = 0U; i < length; ++i)
     {
-        while (USART_GetFlagStatus(BMS_BOARD_RS485_USART, USART_FLAG_TXE) == RESET)
-        {
-        }
-        USART_SendData(BMS_BOARD_RS485_USART, data[i]);
+        (void)BmsBoard_StdPeriph_UartWriteByte(data[i]);
     }
 
-    while (USART_GetFlagStatus(BMS_BOARD_RS485_USART, USART_FLAG_TC) == RESET)
+    while (USART_GetFlagStatus(g_rs485_uart_cfg.instance, USART_FLAG_TC) == RESET)
     {
     }
-    GPIO_ResetBits(BMS_BOARD_RS485_DE_PORT, BMS_BOARD_RS485_DE_PIN);
+    BmsBoard_StdPeriph_SetRs485Direction(false);
 #else
     (void)i;
 #endif
@@ -277,10 +406,10 @@ void SysTick_Handler(void)
 
 void USART1_IRQHandler(void)
 {
-    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET)
+    if (USART_GetITStatus(g_rs485_uart_cfg.instance, USART_IT_RXNE) != RESET)
     {
-        BmsBoard_UartPushRx((uint8_t)USART_ReceiveData(USART1));
-        USART_ClearITPendingBit(USART1, USART_IT_RXNE);
+        BmsBoard_UartPushRx((uint8_t)USART_ReceiveData(g_rs485_uart_cfg.instance));
+        USART_ClearITPendingBit(g_rs485_uart_cfg.instance, USART_IT_RXNE);
     }
 }
 
@@ -316,8 +445,19 @@ void BmsBoard_StdPeriph_FeedWatchdog(void)
 {
 }
 
-void BmsBoard_StdPeriph_CommPoll(void)
+void BmsBoard_PreparePowerState(BmsPowerState target_state)
 {
+    (void)target_state;
+}
+
+void BmsBoard_EnterLowPower(BmsPowerState target_state)
+{
+    (void)target_state;
+}
+
+void BmsBoard_NotifyWakeup(BmsPowerState previous_state)
+{
+    (void)previous_state;
 }
 
 void BmsBoard_InitMcu(void)

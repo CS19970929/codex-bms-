@@ -29,6 +29,21 @@ BMS_WEAK void BmsBoard_FeedWatchdog(void)
 {
 }
 
+BMS_WEAK void BmsBoard_PreparePowerState(BmsPowerState target_state)
+{
+    (void)target_state;
+}
+
+BMS_WEAK void BmsBoard_EnterLowPower(BmsPowerState target_state)
+{
+    (void)target_state;
+}
+
+BMS_WEAK void BmsBoard_NotifyWakeup(BmsPowerState previous_state)
+{
+    (void)previous_state;
+}
+
 BMS_WEAK bool BmsBoard_CommReadByte(uint8_t *byte)
 {
     (void)byte;

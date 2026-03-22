@@ -171,6 +171,44 @@ static void Test_PowerShouldStayActiveWhenCharging(void)
     assert(BmsPolicyPower_Decide(&ctx, &cfg) == BMS_POWER_ACTIVE);
 }
 
+static void Test_PowerShouldEnterIdleAndSleepWhenQuiet(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    uint16_t i;
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.sample.valid = true;
+    ctx.run_state = BMS_RUN_STANDBY;
+
+    for (i = 0U; i < cfg.idle_entry_delay_s * 10U; ++i)
+    {
+        (void)BmsPolicyPower_Decide(&ctx, &cfg);
+    }
+    assert(BmsPolicyPower_Decide(&ctx, &cfg) == BMS_POWER_IDLE);
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.sample.valid = true;
+    ctx.run_state = BMS_RUN_STANDBY;
+    for (i = 0U; i < cfg.sleep_entry_delay_s * 10U; ++i)
+    {
+        (void)BmsPolicyPower_Decide(&ctx, &cfg);
+    }
+    assert(BmsPolicyPower_Decide(&ctx, &cfg) == BMS_POWER_SLEEP);
+}
+
+static void Test_PowerShouldStayActiveOnProtectFault(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.sample.valid = true;
+    ctx.run_state = BMS_RUN_STANDBY;
+    ctx.fault_level = BMS_FAULT_LEVEL_PROTECT;
+    assert(BmsPolicyPower_Decide(&ctx, &cfg) == BMS_POWER_ACTIVE);
+}
+
 static void Test_NvramShouldRoundTrip(void)
 {
     BmsConfig cfg = BMS_DEFAULT_CONFIG;
@@ -745,6 +783,8 @@ int main(void)
     Test_BalanceShouldEnableOnRest();
     Test_SocSohShouldConverge();
     Test_PowerShouldStayActiveWhenCharging();
+    Test_PowerShouldEnterIdleAndSleepWhenQuiet();
+    Test_PowerShouldStayActiveOnProtectFault();
     Test_NvramShouldRoundTrip();
     Test_EventLogShouldCaptureTransitions();
     Test_ParamProfileShouldProvideVariants();
