@@ -6,11 +6,13 @@
 #include "bms_policy_protection.h"
 #include "bms_policy_soc.h"
 #include "bms_policy_soh.h"
+#include "bms_nvram.h"
 
 #include <string.h>
 
 static BmsContext g_bms_ctx;
 static BmsConfig g_bms_cfg = BMS_DEFAULT_CONFIG;
+static uint8_t g_bms_save_divider;
 
 static void BmsApp_ApplyPowerState(void)
 {
@@ -61,6 +63,8 @@ void BmsApp_Init(BmsAfeType afe_type)
     g_bms_ctx.estimator.learned_capacity_mah = g_bms_cfg.nominal_capacity_mah;
     g_bms_ctx.estimator.coulomb_mah_x100 = (uint32_t)g_bms_cfg.nominal_capacity_mah * 50U;
 
+    (void)BmsNvram_Load(&g_bms_cfg, &g_bms_ctx.estimator);
+
     BmsAfe_RegisterBuiltinDrivers();
     (void)BmsAfe_Select(afe_type);
     (void)BmsAfe_Init();
@@ -108,6 +112,13 @@ void BmsApp_Task1s(void)
 {
     g_bms_ctx.uptime_s++;
     BmsPolicySoh_Update(&g_bms_ctx, &g_bms_cfg);
+
+    g_bms_save_divider++;
+    if (g_bms_save_divider >= 60U)
+    {
+        g_bms_save_divider = 0U;
+        (void)BmsNvram_Save(&g_bms_cfg, &g_bms_ctx.estimator);
+    }
 }
 
 const BmsContext *BmsApp_GetContext(void)

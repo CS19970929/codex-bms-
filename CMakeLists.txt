@@ -5,6 +5,7 @@ project(bms_baremetal_template C)
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
+enable_testing()
 
 option(BMS_TEMPLATE_BUILD_HOST "Build host-side template check target" ON)
 option(BMS_TEMPLATE_USE_REFERENCE_SH367309 "Use reference SH367309 bridge against workspace project" OFF)
@@ -14,6 +15,7 @@ set(BMS_TEMPLATE_CORE_SOURCES
     src/core/bms_algo.c
     src/core/bms_app.c
     src/core/bms_param_codec.c
+    src/storage/bms_nvram.c
     src/policy/bms_policy_protection.c
     src/policy/bms_policy_balance.c
     src/policy/bms_policy_soc.c
@@ -53,6 +55,7 @@ if(BMS_TEMPLATE_BUILD_HOST)
     target_include_directories(bms_template_host PRIVATE
         src/core
         src/app
+        src/storage
         src/policy
         src/protocol
         src/port/sh367309
@@ -76,6 +79,7 @@ add_library(bms_template_core STATIC
 target_include_directories(bms_template_core PUBLIC
     src/core
     src/app
+    src/storage
     src/policy
     src/protocol
     src/port/sh367309
@@ -86,6 +90,31 @@ target_include_directories(bms_template_core PUBLIC
 
 if(BMS_TEMPLATE_USE_REFERENCE_SH367309)
     target_sources(bms_template_core PRIVATE
-        project_port/bms_sh367309_bridge_reference.c
+        project_port/bms_sh367309_bridge_workspace.c
     )
+endif()
+
+if(BMS_TEMPLATE_BUILD_HOST)
+    add_executable(bms_template_policy_smoke
+        tests/host/test_policy_smoke.c
+        src/core/bms_algo.c
+        src/policy/bms_policy_protection.c
+        src/policy/bms_policy_balance.c
+        src/policy/bms_policy_soc.c
+        src/policy/bms_policy_soh.c
+        src/policy/bms_policy_power.c
+    )
+
+    target_include_directories(bms_template_policy_smoke PRIVATE
+        src/core
+        src/policy
+    )
+
+    target_compile_options(bms_template_policy_smoke PRIVATE
+        -Wall
+        -Wextra
+        -Werror
+    )
+
+    add_test(NAME bms_template_policy_smoke COMMAND bms_template_policy_smoke)
 endif()

@@ -15,8 +15,10 @@
 
 - `docs/`：中文架构文档
 - `src/core/`：通用数据模型、AFE 抽象、应用主控
+- `src/storage/`：参数与估算值落盘抽象
 - `src/policy/`：保护、均衡、SOC、SOH、低功耗策略层
 - `src/port/`：`SH367305 / SH367309 / SH3673520 / bq76940` 统一 AFE 适配入口
+- `tests/host/`：host 侧策略冒烟测试
 - `external/`：外部依赖目录说明
 
 ## 外部依赖
