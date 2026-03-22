@@ -88,9 +88,13 @@
 - `bms_protocol_sci.c`
   - 处理地址读写、控制命令、参数页
 
-当前模板 `SCI frame` 是模板内部适配格式，不等于你旧项目最终量产帧格式。其目的有两个：
-- 先把“串口收发链”和“协议地址映射链”解耦
-- 后续替换成你旧项目真实帧格式时，不需要改 `BmsProtocolSci_Read/Write`
+当前模板 `SCI frame` 已切换到和旧项目一致的主干风格：
+- `slave addr`
+- `function code`
+- `register address/count`
+- `CRC16RTU`
+
+当前仍然是模板实现，不是把旧工程整个 `Sci_Upper.c` 原样搬过来；但帧层主干已经对齐，后续只需要继续补细节地址和异常策略。
 
 ### 5. 客户协议示例层
 
@@ -109,33 +113,35 @@
 - 后续新增客户协议时，可以直接复制这个文件改协议头、长度、校验和命令解析
 - 不需要再重做 `registry/comm/board`
 
-## 当前 SCI 模板帧格式
+## 当前 SCI 帧格式
 
 ### 请求帧
 
-- Byte0: `0xA5`
-- Byte1: `cmd`
-  - `0x01` 读
-  - `0x02` 写
-- Byte2~3: `start_addr`
-- Byte4: `reg_count`
-- Byte5...: 写数据，高字节在前
-- Last: `checksum`
+- Byte0: `slave addr`
+  - `0x01` 从机
+  - `0x00` 广播
+- Byte1: `function`
+  - `0x03` 读寄存器
+  - `0x06` 写单寄存器
+  - `0x10` 写多寄存器
+- 后续字段按 `Modbus RTU` 风格组织
+- Last2: `CRC16RTU low`
+- Last1: `CRC16RTU high`
 
-`checksum` 规则：
-- 对 `Byte1` 到 `Last-1` 做 8bit 累加
+`CRC` 规则：
+- `CRC16RTU`
+- 低字节在前，高字节在后
 
 ### 响应帧
 
-- Byte0: `0xA5`
-- Byte1: `status`
-  - `0x00` 成功
-  - `0x01` 错误
-  - `0x02` 不支持
-- Byte2~3: `start_addr`
-- Byte4: `reg_count`
-- Byte5...: 读数据
-- Last: `checksum`
+- `0x03` 正常响应：
+  - `addr + 0x03 + byte_count + data + crc`
+- `0x06` 正常响应：
+  - 原样回显 `addr + 0x06 + reg + value + crc`
+- `0x10` 正常响应：
+  - 回显 `addr + 0x10 + start_addr + reg_count + crc`
+- 异常响应：
+  - `addr + (function | 0x80) + error + crc`
 
 ## 如何新增客户协议
 

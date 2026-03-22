@@ -38,7 +38,9 @@ void BmsProtocolRegistry_RegisterBuiltin(void)
 
 bool BmsProtocolRegistry_IsPossibleFrameHead(uint8_t first_byte)
 {
-    return (first_byte == BMS_SCI_FRAME_SOF) || (first_byte == BMS_CUSTOM_FRAME_SOF);
+    return (first_byte == BMS_SCI_FRAME_SLAVE_ADDR) ||
+           (first_byte == BMS_SCI_FRAME_BROADCAST_ADDR) ||
+           (first_byte == BMS_CUSTOM_FRAME_SOF);
 }
 
 uint16_t BmsProtocolRegistry_GetExpectedLength(const uint8_t *frame, uint16_t frame_len)

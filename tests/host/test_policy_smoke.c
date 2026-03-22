@@ -8,6 +8,7 @@
 #include "bms_nvram_flash_port.h"
 #include "bms_param_profile.h"
 #include "bms_protocol_sci.h"
+#include "bms_protocol_sci_frame.h"
 #include "bms_protocol_sci_map.h"
 #include "bms_policy_balance.h"
 #include "bms_policy_power.h"
@@ -48,17 +49,30 @@ bool BmsBoard_CommWrite(const uint8_t *data, uint16_t length)
     return true;
 }
 
-static uint8_t Test_CommChecksum(const uint8_t *data, uint16_t len)
+static uint16_t Test_CommCrc16Rtu(const uint8_t *data, uint16_t len)
 {
     uint16_t i;
-    uint8_t sum = 0U;
+    uint16_t crc = 0xFFFFU;
+    uint8_t bit;
 
-    for (i = 1U; i < len; ++i)
+    for (i = 0U; i < len; ++i)
     {
-        sum = (uint8_t)(sum + data[i]);
+        crc ^= data[i];
+        for (bit = 0U; bit < 8U; ++bit)
+        {
+            if ((crc & 0x0001U) != 0U)
+            {
+                crc >>= 1U;
+                crc ^= 0xA001U;
+            }
+            else
+            {
+                crc >>= 1U;
+            }
+        }
     }
 
-    return sum;
+    return crc;
 }
 
 static void Test_CommLoadRx(const uint8_t *data, uint16_t len)
@@ -481,8 +495,9 @@ static void Test_CommShouldDispatchSciFrames(void)
 {
     BmsContext ctx;
     BmsConfig cfg = BMS_DEFAULT_CONFIG;
-    uint8_t read_frame[6];
+    uint8_t read_frame[8];
     uint8_t write_frame[8];
+    uint16_t crc;
 
     memset(&ctx, 0, sizeof(ctx));
     ctx.sample.valid = true;
@@ -493,36 +508,40 @@ static void Test_CommShouldDispatchSciFrames(void)
 
     BmsComm_Init(&ctx, &cfg);
 
-    read_frame[0] = 0xA5U;
-    read_frame[1] = 0x01U;
+    read_frame[0] = BMS_SCI_FRAME_SLAVE_ADDR;
+    read_frame[1] = BMS_SCI_FRAME_CMD_READ;
     read_frame[2] = 0xD0U;
     read_frame[3] = 0x00U;
-    read_frame[4] = 0x02U;
-    read_frame[5] = Test_CommChecksum(read_frame, 5U);
+    read_frame[4] = 0x00U;
+    read_frame[5] = 0x02U;
+    crc = Test_CommCrc16Rtu(read_frame, 6U);
+    read_frame[6] = (uint8_t)(crc & 0x00FFU);
+    read_frame[7] = (uint8_t)(crc >> 8);
 
     Test_CommLoadRx(read_frame, sizeof(read_frame));
     BmsComm_Poll();
-    assert(g_test_tx_len == 10U);
-    assert(g_test_tx_stream[0] == 0xA5U);
-    assert(g_test_tx_stream[1] == 0x00U);
-    assert(g_test_tx_stream[4] == 0x02U);
-    assert((((uint16_t)g_test_tx_stream[5] << 8) | g_test_tx_stream[6]) == 5280U);
+    assert(g_test_tx_len == 9U);
+    assert(g_test_tx_stream[0] == BMS_SCI_FRAME_SLAVE_ADDR);
+    assert(g_test_tx_stream[1] == BMS_SCI_FRAME_CMD_READ);
+    assert(g_test_tx_stream[2] == 0x04U);
+    assert((((uint16_t)g_test_tx_stream[3] << 8) | g_test_tx_stream[4]) == 5280U);
     assert(ctx.comm_active);
 
-    write_frame[0] = 0xA5U;
-    write_frame[1] = 0x02U;
+    write_frame[0] = BMS_SCI_FRAME_SLAVE_ADDR;
+    write_frame[1] = BMS_SCI_FRAME_CMD_WRITE_SINGLE;
     write_frame[2] = 0x10U;
     write_frame[3] = 0x05U;
     write_frame[4] = 0x01U;
-    write_frame[5] = 0x02U;
-    write_frame[6] = 0x58U;
-    write_frame[7] = Test_CommChecksum(write_frame, 7U);
+    write_frame[5] = 0xF4U;
+    crc = Test_CommCrc16Rtu(write_frame, 6U);
+    write_frame[6] = (uint8_t)(crc & 0x00FFU);
+    write_frame[7] = (uint8_t)(crc >> 8);
 
     Test_CommLoadRx(write_frame, sizeof(write_frame));
     BmsComm_Poll();
-    assert(g_test_tx_len == 6U);
-    assert(g_test_tx_stream[0] == 0xA5U);
-    assert(g_test_tx_stream[1] == 0x00U);
+    assert(g_test_tx_len == 8U);
+    assert(g_test_tx_stream[0] == BMS_SCI_FRAME_SLAVE_ADDR);
+    assert(g_test_tx_stream[1] == BMS_SCI_FRAME_CMD_WRITE_SINGLE);
     assert(ctx.estimator.soc_permille == 600U);
 }
 

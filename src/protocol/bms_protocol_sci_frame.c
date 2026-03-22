@@ -5,46 +5,71 @@
 
 enum
 {
-    BMS_SCI_FRAME_MIN_LEN = 6U,
+    BMS_SCI_FRAME_FIXED_REQ_LEN = 8U,
     BMS_SCI_FRAME_MAX_REG_COUNT = 64U
 };
 
-static uint8_t BmsProtocolSciFrame_Checksum(const uint8_t *data, uint16_t len)
+static uint16_t BmsProtocolSciFrame_Crc16Rtu(const uint8_t *data, uint16_t len)
 {
     uint16_t i;
-    uint8_t sum = 0U;
+    uint16_t crc = 0xFFFFU;
+    uint8_t bit;
 
-    for (i = 1U; i < len; ++i)
+    for (i = 0U; i < len; ++i)
     {
-        sum = (uint8_t)(sum + data[i]);
+        crc ^= data[i];
+        for (bit = 0U; bit < 8U; ++bit)
+        {
+            if ((crc & 0x0001U) != 0U)
+            {
+                crc >>= 1U;
+                crc ^= 0xA001U;
+            }
+            else
+            {
+                crc >>= 1U;
+            }
+        }
     }
 
-    return sum;
+    return crc;
 }
 
 uint16_t BmsProtocolSciFrame_GetExpectedLength(const uint8_t *frame, uint16_t frame_len)
 {
     uint16_t reg_count;
+    uint16_t byte_count;
 
-    if ((frame == 0) || (frame_len < 5U) || (frame[0] != BMS_SCI_FRAME_SOF))
+    if ((frame == 0) || (frame_len < 2U))
     {
         return 0U;
     }
 
-    reg_count = frame[4];
-    if (reg_count > BMS_SCI_FRAME_MAX_REG_COUNT)
+    if ((frame[0] != BMS_SCI_FRAME_SLAVE_ADDR) && (frame[0] != BMS_SCI_FRAME_BROADCAST_ADDR))
     {
         return 0U;
     }
 
-    if (frame[1] == BMS_SCI_FRAME_CMD_READ)
+    if ((frame[1] == BMS_SCI_FRAME_CMD_READ) || (frame[1] == BMS_SCI_FRAME_CMD_WRITE_SINGLE))
     {
-        return BMS_SCI_FRAME_MIN_LEN;
+        return BMS_SCI_FRAME_FIXED_REQ_LEN;
     }
 
-    if (frame[1] == BMS_SCI_FRAME_CMD_WRITE)
+    if (frame[1] == BMS_SCI_FRAME_CMD_WRITE_MULTI)
     {
-        return (uint16_t)(BMS_SCI_FRAME_MIN_LEN + (reg_count * 2U));
+        if (frame_len < 7U)
+        {
+            return 0U;
+        }
+
+        reg_count = (uint16_t)(((uint16_t)frame[4] << 8) | frame[5]);
+        byte_count = frame[6];
+        if ((reg_count == 0U) || (reg_count > BMS_SCI_FRAME_MAX_REG_COUNT) || (byte_count != (uint16_t)(reg_count * 2U)))
+        {
+            return 0U;
+        }
+
+        return (uint16_t)(9U + byte_count);
     }
 
     return 0U;
@@ -60,39 +85,79 @@ static bool BmsProtocolSciFrame_Detect(const uint8_t *frame, uint16_t frame_len)
         return false;
     }
 
-    return frame[expected_len - 1U] == BmsProtocolSciFrame_Checksum(frame, (uint16_t)(expected_len - 1U));
+    return (((uint16_t)frame[expected_len - 1U] << 8) | frame[expected_len - 2U]) ==
+           BmsProtocolSciFrame_Crc16Rtu(frame, (uint16_t)(expected_len - 2U));
 }
 
-static bool BmsProtocolSciFrame_BuildResponse(uint8_t status,
-                                              uint16_t start_addr,
-                                              const uint16_t *payload,
-                                              uint16_t reg_count,
-                                              uint8_t *response,
-                                              uint16_t response_capacity,
-                                              uint16_t *response_len)
+static bool BmsProtocolSciFrame_BuildException(uint8_t slave_addr,
+                                               uint8_t function,
+                                               uint8_t error_code,
+                                               uint8_t *response,
+                                               uint16_t response_capacity,
+                                               uint16_t *response_len)
 {
-    uint16_t i;
-    uint16_t length = (uint16_t)(6U + (reg_count * 2U));
+    uint16_t crc;
 
-    if ((response == 0) || (response_len == 0) || (length > response_capacity))
+    if ((response == 0) || (response_len == 0) || (response_capacity < 5U))
     {
         return false;
     }
 
-    response[0] = BMS_SCI_FRAME_SOF;
-    response[1] = status;
-    response[2] = (uint8_t)(start_addr >> 8);
-    response[3] = (uint8_t)(start_addr & 0xFFU);
-    response[4] = (uint8_t)reg_count;
+    response[0] = slave_addr;
+    response[1] = (uint8_t)(function | 0x80U);
+    response[2] = error_code;
+    crc = BmsProtocolSciFrame_Crc16Rtu(response, 3U);
+    response[3] = (uint8_t)(crc & 0x00FFU);
+    response[4] = (uint8_t)(crc >> 8);
+    *response_len = 5U;
+    return true;
+}
 
-    for (i = 0U; i < reg_count; ++i)
+static bool BmsProtocolSciFrame_BuildReadResponse(uint8_t slave_addr,
+                                                  uint16_t reg_count,
+                                                  const uint16_t *payload,
+                                                  uint8_t *response,
+                                                  uint16_t response_capacity,
+                                                  uint16_t *response_len)
+{
+    uint16_t i;
+    uint16_t length = (uint16_t)(5U + (reg_count * 2U));
+    uint16_t crc;
+
+    if ((payload == 0) || (response == 0) || (response_len == 0) || (length > response_capacity))
     {
-        response[5U + (i * 2U)] = (uint8_t)(payload[i] >> 8);
-        response[6U + (i * 2U)] = (uint8_t)(payload[i] & 0xFFU);
+        return false;
     }
 
-    response[length - 1U] = BmsProtocolSciFrame_Checksum(response, (uint16_t)(length - 1U));
+    response[0] = slave_addr;
+    response[1] = BMS_SCI_FRAME_CMD_READ;
+    response[2] = (uint8_t)(reg_count * 2U);
+    for (i = 0U; i < reg_count; ++i)
+    {
+        response[3U + (i * 2U)] = (uint8_t)(payload[i] >> 8);
+        response[4U + (i * 2U)] = (uint8_t)(payload[i] & 0xFFU);
+    }
+
+    crc = BmsProtocolSciFrame_Crc16Rtu(response, (uint16_t)(length - 2U));
+    response[length - 2U] = (uint8_t)(crc & 0x00FFU);
+    response[length - 1U] = (uint8_t)(crc >> 8);
     *response_len = length;
+    return true;
+}
+
+static bool BmsProtocolSciFrame_BuildWriteAck(const uint8_t *request,
+                                              uint16_t ack_len,
+                                              uint8_t *response,
+                                              uint16_t response_capacity,
+                                              uint16_t *response_len)
+{
+    if ((request == 0) || (response == 0) || (response_len == 0) || (ack_len > response_capacity))
+    {
+        return false;
+    }
+
+    memcpy(response, request, ack_len);
+    *response_len = ack_len;
     return true;
 }
 
@@ -107,7 +172,9 @@ static bool BmsProtocolSciFrame_Handle(BmsContext *ctx,
     uint16_t start_addr;
     uint16_t reg_count;
     uint16_t regs[BMS_SCI_FRAME_MAX_REG_COUNT];
+    uint16_t crc;
     uint16_t i;
+    bool is_broadcast;
 
     if ((ctx == 0) || (cfg == 0) || !BmsProtocolSciFrame_Detect(frame, frame_len))
     {
@@ -115,13 +182,14 @@ static bool BmsProtocolSciFrame_Handle(BmsContext *ctx,
     }
 
     ctx->comm_active = true;
+    is_broadcast = (frame[0] == BMS_SCI_FRAME_BROADCAST_ADDR);
     start_addr = (uint16_t)(((uint16_t)frame[2] << 8) | frame[3]);
-    reg_count = frame[4];
     memset(regs, 0, sizeof(regs));
 
     if (frame[1] == BMS_SCI_FRAME_CMD_READ)
     {
         BmsSciReadRequest req;
+        reg_count = (uint16_t)(((uint16_t)frame[4] << 8) | frame[5]);
 
         req.start_addr = start_addr;
         req.reg_count = reg_count;
@@ -129,30 +197,70 @@ static bool BmsProtocolSciFrame_Handle(BmsContext *ctx,
 
         if (!BmsProtocolSci_ReadWithConfig(ctx, cfg, &req))
         {
-            return BmsProtocolSciFrame_BuildResponse(BMS_SCI_FRAME_STATUS_ERROR,
-                                                     start_addr,
+            return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
+                                                      BMS_SCI_FRAME_CMD_READ,
+                                                      BMS_SCI_FRAME_ERROR_NO_PERMISSION,
+                                                      response,
+                                                      response_capacity,
+                                                      response_len);
+        }
+
+        return BmsProtocolSciFrame_BuildReadResponse(BMS_SCI_FRAME_SLAVE_ADDR,
+                                                     reg_count,
                                                      regs,
-                                                     0U,
                                                      response,
                                                      response_capacity,
                                                      response_len);
-        }
-
-        return BmsProtocolSciFrame_BuildResponse(BMS_SCI_FRAME_STATUS_OK,
-                                                 start_addr,
-                                                 regs,
-                                                 reg_count,
-                                                 response,
-                                                 response_capacity,
-                                                 response_len);
     }
 
-    if (frame[1] == BMS_SCI_FRAME_CMD_WRITE)
+    if (frame[1] == BMS_SCI_FRAME_CMD_WRITE_SINGLE)
     {
         BmsSciWriteRequest req;
+        reg_count = 1U;
+        regs[0] = (uint16_t)(((uint16_t)frame[4] << 8) | frame[5]);
+
+        req.start_addr = start_addr;
+        req.reg_count = reg_count;
+        req.buffer = regs;
+
+        if (!BmsProtocolSci_Write(ctx, cfg, &req))
+        {
+            return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
+                                                      BMS_SCI_FRAME_CMD_WRITE_SINGLE,
+                                                      BMS_SCI_FRAME_ERROR_NO_PERMISSION,
+                                                      response,
+                                                      response_capacity,
+                                                      response_len);
+        }
+
+        if (is_broadcast)
+        {
+            *response_len = 0U;
+            return true;
+        }
+
+        crc = BmsProtocolSciFrame_Crc16Rtu(frame, 6U);
+        regs[0] = crc;
+        return BmsProtocolSciFrame_BuildWriteAck(frame, 8U, response, response_capacity, response_len);
+    }
+
+    if (frame[1] == BMS_SCI_FRAME_CMD_WRITE_MULTI)
+    {
+        BmsSciWriteRequest req;
+        reg_count = (uint16_t)(((uint16_t)frame[4] << 8) | frame[5]);
+        if ((reg_count == 0U) || (reg_count > BMS_SCI_FRAME_MAX_REG_COUNT))
+        {
+            return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
+                                                      BMS_SCI_FRAME_CMD_WRITE_MULTI,
+                                                      BMS_SCI_FRAME_ERROR_DATA_INVALID,
+                                                      response,
+                                                      response_capacity,
+                                                      response_len);
+        }
+
         for (i = 0U; i < reg_count; ++i)
         {
-            regs[i] = (uint16_t)(((uint16_t)frame[5U + (i * 2U)] << 8) | frame[6U + (i * 2U)]);
+            regs[i] = (uint16_t)(((uint16_t)frame[7U + (i * 2U)] << 8) | frame[8U + (i * 2U)]);
         }
 
         req.start_addr = start_addr;
@@ -161,31 +269,29 @@ static bool BmsProtocolSciFrame_Handle(BmsContext *ctx,
 
         if (!BmsProtocolSci_Write(ctx, cfg, &req))
         {
-            return BmsProtocolSciFrame_BuildResponse(BMS_SCI_FRAME_STATUS_ERROR,
-                                                     start_addr,
-                                                     regs,
-                                                     0U,
-                                                     response,
-                                                     response_capacity,
-                                                     response_len);
+            return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
+                                                      BMS_SCI_FRAME_CMD_WRITE_MULTI,
+                                                      BMS_SCI_FRAME_ERROR_NO_PERMISSION,
+                                                      response,
+                                                      response_capacity,
+                                                      response_len);
         }
 
-        return BmsProtocolSciFrame_BuildResponse(BMS_SCI_FRAME_STATUS_OK,
-                                                 start_addr,
-                                                 regs,
-                                                 0U,
-                                                 response,
-                                                 response_capacity,
-                                                 response_len);
+        if (is_broadcast)
+        {
+            *response_len = 0U;
+            return true;
+        }
+
+        return BmsProtocolSciFrame_BuildWriteAck(frame, 6U, response, response_capacity, response_len);
     }
 
-    return BmsProtocolSciFrame_BuildResponse(BMS_SCI_FRAME_STATUS_UNSUPPORTED,
-                                             start_addr,
-                                             regs,
-                                             0U,
-                                             response,
-                                             response_capacity,
-                                             response_len);
+    return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
+                                              frame[1],
+                                              BMS_SCI_FRAME_ERROR_CMD_INVALID,
+                                              response,
+                                              response_capacity,
+                                              response_len);
 }
 
 const BmsProtocolDriver *BmsProtocolSciFrame_GetDriver(void)

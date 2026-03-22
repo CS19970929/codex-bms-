@@ -92,9 +92,12 @@ static bool BmsComm_ProcessFrame(void)
                                      &response_len))
     {
         g_comm_stats.rx_frames_ok++;
-        g_comm_stats.tx_frames++;
-        g_comm_stats.tx_bytes += response_len;
-        (void)BmsBoard_CommWrite(g_comm_tx_buffer, response_len);
+        if (response_len > 0U)
+        {
+            g_comm_stats.tx_frames++;
+            g_comm_stats.tx_bytes += response_len;
+            (void)BmsBoard_CommWrite(g_comm_tx_buffer, response_len);
+        }
     }
     else
     {
