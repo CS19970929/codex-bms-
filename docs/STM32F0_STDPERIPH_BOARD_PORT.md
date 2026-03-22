@@ -18,6 +18,7 @@
 - `USART1 + RS485 DE` 基础初始化
 - `USART RXNE` 中断入口
 - `RX ring buffer + 驱动状态接口`
+- `EXTI` 外部唤醒骨架
 - `IWDG` 初始化与喂狗
 - `BmsBoard_InitMcu / InitPeripherals / GetMsTick / FeedWatchdog` 通用入口
 - `BmsBoard_PreparePowerState / EnterLowPower / NotifyWakeup` 低功耗板级钩子
@@ -31,6 +32,7 @@
 - `RX = PA10`
 - `RS485_DE = PB1`
 - `AFE_WAKE = PB0`
+- `EXT_WAKE = PA0 / EXTI0`
 - `baudrate = 9600`
 - `sysclk = 8MHz`
 
@@ -59,6 +61,13 @@
 - `BMS_BOARD_RS485_DE_PIN`
 - `BMS_BOARD_AFE_WAKE_PORT`
 - `BMS_BOARD_AFE_WAKE_PIN`
+- `BMS_BOARD_EXT_WAKE_PORT`
+- `BMS_BOARD_EXT_WAKE_PIN`
+- `BMS_BOARD_EXT_WAKE_PIN_SOURCE`
+- `BMS_BOARD_EXT_WAKE_PORT_SOURCE`
+- `BMS_BOARD_EXT_WAKE_LINE`
+- `BMS_BOARD_EXT_WAKE_IRQn`
+- `BMS_BOARD_EXT_WAKE_TRIGGER`
 - `BMS_BOARD_IWDG_PRESCALER`
 - `BMS_BOARD_IWDG_RELOAD`
 
@@ -68,17 +77,16 @@
 
 - 时钟树还没有做成“多外部晶振/PLL 档位”切换
 - `USART IRQ` 里已有接收缓存入口，协议收发已在上层 `comm/protocol` 处理
-- `STOP` 唤醒源还没有按项目做成最终版 `EXTI/USART wakeup` 组合
+- `STOP` 唤醒源骨架已加，但还没按项目做成最终版 `EXTI/USART wakeup` 组合
 - 没有 `DMA`
-- 没有 `EXTI`
 - 没有 `ADC / NTC / 继电器 / 充电器检测` 等板级采样链
 - `HardFault/assert` 处理还没有落项目级异常策略
-- 低功耗已经细分为 `IDLE -> Sleep(WFI)`、`SLEEP -> Stop(WFI)`，但 `SHIP` 仍是项目级占位
+- 低功耗已经细分为 `IDLE -> Sleep(WFI)`、`SLEEP -> Stop(WFI)`，`SHIP` 已有板级入口但仍需项目级掉电策略
 
 ## 6. 建议下一步
 
 1. 先按真实原理图替换上面的 GPIO/UART 宏
-2. 再按硬件设计补 `EXTI/USART` 唤醒源
+2. 再按硬件设计替换 `EXTI` 引脚、极性和中断组
 3. 再把 `Sci_Upper` 收发缓冲接到 `USART IRQ + RS485 DE`
 4. 再补 `Flash nvram / 事件记录 / fault log`
 5. 最后做整机回放测试

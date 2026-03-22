@@ -83,6 +83,10 @@
   - 作为 `SHIP` 的板级落点
   - 当前模板默认只做安全占位
   - 若项目打开 `BMS_BOARD_ENABLE_SHIP_STANDBY`，可进入 `Standby`
+- `BmsBoard_StdPeriph_InitExtWakeup()`
+  - 已增加 `EXTI` 外部唤醒骨架
+  - 默认使用模板级 `PA0 / EXTI0`
+  - 后续只需按项目宏改成真实点火/按键/充电插入唤醒脚
 
 ## 5. 串口驱动与低功耗协同
 
@@ -112,6 +116,7 @@
 - 串口发送中时，不进入 `Sleep/Stop`
 - `RXNE` 中断到来时置位 `wake_event`
 - `RXNE` 中断到来时，唤醒源记为 `COMM`
+- `EXTI` 中断到来时，唤醒源记为 `EXTI`
 - 主控 `10ms` 任务读取串口状态，并将其并入 `comm_active`
 - `Sleep/Stop` 返回后，如果没有其他显式唤醒源，则默认记为 `PERIODIC`
 
@@ -172,7 +177,7 @@
 
 这版已经是工程化骨架，但还不是最终量产版本，主要还差：
 
-- `EXTI/USART wake source` 的项目级精确配置
+- `EXTI/USART wake source` 的项目级精确引脚与触发极性配置
 - `STOP` 后更完整的时钟树恢复
 - `SHIP` 模式对应的板级掉电/锁存控制
 - 通讯活跃度更细粒度统计，例如“最近一帧时间戳”

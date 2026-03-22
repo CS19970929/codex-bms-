@@ -22,6 +22,8 @@ static uint32_t g_project_sysclk_hz = 8000000UL;
 #include "stm32f0xx_iwdg.h"
 #include "stm32f0xx_misc.h"
 #include "stm32f0xx_pwr.h"
+#include "stm32f0xx_exti.h"
+#include "stm32f0xx_syscfg.h"
 
 #ifndef BMS_BOARD_SYSCLK_HZ
 #define BMS_BOARD_SYSCLK_HZ 8000000UL
@@ -74,6 +76,16 @@ static uint32_t g_project_sysclk_hz = 8000000UL;
 #define BMS_BOARD_IWDG_RELOAD 1250U
 #endif
 
+#ifndef BMS_BOARD_EXT_WAKE_PORT
+#define BMS_BOARD_EXT_WAKE_PORT GPIOA
+#define BMS_BOARD_EXT_WAKE_PIN GPIO_Pin_0
+#define BMS_BOARD_EXT_WAKE_PIN_SOURCE GPIO_PinSource0
+#define BMS_BOARD_EXT_WAKE_PORT_SOURCE EXTI_PortSourceGPIOA
+#define BMS_BOARD_EXT_WAKE_LINE EXTI_Line0
+#define BMS_BOARD_EXT_WAKE_IRQn EXTI0_1_IRQn
+#define BMS_BOARD_EXT_WAKE_TRIGGER EXTI_Trigger_Falling
+#endif
+
 #define BMS_BOARD_UART_RX_BUF_SIZE 128U
 
 static volatile uint8_t g_uart_rx_buf[BMS_BOARD_UART_RX_BUF_SIZE];
@@ -110,6 +122,17 @@ static const BmsBoardRs485UartConfig g_rs485_uart_cfg =
 #else
     false
 #endif
+};
+
+static const BmsBoardExtWakeConfig g_ext_wake_cfg =
+{
+    BMS_BOARD_EXT_WAKE_PORT,
+    BMS_BOARD_EXT_WAKE_PIN,
+    BMS_BOARD_EXT_WAKE_PIN_SOURCE,
+    BMS_BOARD_EXT_WAKE_PORT_SOURCE,
+    BMS_BOARD_EXT_WAKE_LINE,
+    BMS_BOARD_EXT_WAKE_IRQn,
+    BMS_BOARD_EXT_WAKE_TRIGGER
 };
 
 static void BmsBoard_EnableGpioClock(GPIO_TypeDef *port)
@@ -196,6 +219,11 @@ const BmsBoardRs485UartConfig *BmsBoard_StdPeriph_GetRs485Config(void)
     return &g_rs485_uart_cfg;
 }
 
+const BmsBoardExtWakeConfig *BmsBoard_StdPeriph_GetExtWakeConfig(void)
+{
+    return &g_ext_wake_cfg;
+}
+
 void BmsBoard_StdPeriph_SetRs485Direction(bool tx_enable)
 {
     if (g_rs485_uart_cfg.de_active_high == tx_enable)
@@ -266,10 +294,20 @@ void BmsBoard_StdPeriph_InitTick(uint32_t sysclk_hz)
 
 void BmsBoard_StdPeriph_InitGpio(void)
 {
+    GPIO_InitTypeDef gpio_init;
+
     BmsBoard_InitOutputPin(g_rs485_uart_cfg.de_port,
                            g_rs485_uart_cfg.de_pin,
                            g_rs485_uart_cfg.de_active_high ? Bit_RESET : Bit_SET);
     BmsBoard_InitOutputPin(BMS_BOARD_AFE_WAKE_PORT, BMS_BOARD_AFE_WAKE_PIN, Bit_SET);
+
+    BmsBoard_EnableGpioClock(g_ext_wake_cfg.port);
+    GPIO_StructInit(&gpio_init);
+    gpio_init.GPIO_Pin = g_ext_wake_cfg.pin;
+    gpio_init.GPIO_Mode = GPIO_Mode_IN;
+    gpio_init.GPIO_PuPd = GPIO_PuPd_UP;
+    gpio_init.GPIO_Speed = GPIO_Speed_Level_1;
+    GPIO_Init(g_ext_wake_cfg.port, &gpio_init);
 }
 
 void BmsBoard_StdPeriph_InitRs485Uart(void)
@@ -324,6 +362,28 @@ void BmsBoard_StdPeriph_InitWatchdog(void)
     IWDG_Enable();
 }
 
+void BmsBoard_StdPeriph_InitExtWakeup(void)
+{
+    EXTI_InitTypeDef exti_init;
+    NVIC_InitTypeDef nvic_init;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
+    SYSCFG_EXTILineConfig(g_ext_wake_cfg.port_source, g_ext_wake_cfg.pin_source);
+
+    EXTI_ClearITPendingBit(g_ext_wake_cfg.exti_line);
+    EXTI_StructInit(&exti_init);
+    exti_init.EXTI_Line = g_ext_wake_cfg.exti_line;
+    exti_init.EXTI_Mode = EXTI_Mode_Interrupt;
+    exti_init.EXTI_Trigger = g_ext_wake_cfg.trigger;
+    exti_init.EXTI_LineCmd = ENABLE;
+    EXTI_Init(&exti_init);
+
+    nvic_init.NVIC_IRQChannel = g_ext_wake_cfg.irqn;
+    nvic_init.NVIC_IRQChannelPriority = 0U;
+    nvic_init.NVIC_IRQChannelCmd = ENABLE;
+    NVIC_Init(&nvic_init);
+}
+
 uint32_t BmsBoard_StdPeriph_GetMsTick(void)
 {
     return g_project_tick_ms;
@@ -350,6 +410,7 @@ void BmsBoard_InitMcu(void)
 void BmsBoard_InitPeripherals(void)
 {
     BmsBoard_StdPeriph_InitGpio();
+    BmsBoard_StdPeriph_InitExtWakeup();
     BmsBoard_StdPeriph_InitRs485Uart();
     BmsBoard_StdPeriph_InitWatchdog();
 }
@@ -427,7 +488,11 @@ void BmsBoard_EnterShipMode(void)
 {
 #if defined(BMS_USE_STM32F0_STDPERIPH)
     g_board_wake_source = BMS_BOARD_WAKE_NONE;
+    USART_Cmd(g_rs485_uart_cfg.instance, DISABLE);
+    USART_ITConfig(g_rs485_uart_cfg.instance, USART_IT_RXNE, DISABLE);
     BmsBoard_StdPeriph_SetRs485Direction(false);
+    BmsBoard_SetAfeWakePin(false);
+    BmsBoard_StdPeriph_ClearRxBuffer();
     PWR_ClearFlag(PWR_FLAG_WU);
 #if defined(BMS_BOARD_ENABLE_SHIP_STANDBY) && (BMS_BOARD_ENABLE_SHIP_STANDBY != 0)
     PWR_EnterSTANDBYMode();
@@ -503,6 +568,15 @@ void USART1_IRQHandler(void)
     }
 }
 
+void EXTI0_1_IRQHandler(void)
+{
+    if (EXTI_GetITStatus(g_ext_wake_cfg.exti_line) != RESET)
+    {
+        g_board_wake_source = BMS_BOARD_WAKE_EXTI;
+        EXTI_ClearITPendingBit(g_ext_wake_cfg.exti_line);
+    }
+}
+
 #else
 
 void BmsBoard_StdPeriph_InitClock(void)
@@ -523,6 +597,10 @@ void BmsBoard_StdPeriph_InitRs485Uart(void)
 }
 
 void BmsBoard_StdPeriph_InitWatchdog(void)
+{
+}
+
+void BmsBoard_StdPeriph_InitExtWakeup(void)
 {
 }
 
