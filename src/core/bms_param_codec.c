@@ -31,7 +31,9 @@ enum
     BMS_OTHER_IDX_CAP_DESIGN_H,
     BMS_OTHER_IDX_CAP_FLOOR_L,
     BMS_OTHER_IDX_CAP_FLOOR_H,
-    BMS_OTHER_IDX_CUR_DEADBAND
+    BMS_OTHER_IDX_CUR_DEADBAND,
+    BMS_OTHER_IDX_SLEEP_POLL_MS,
+    BMS_OTHER_IDX_SLEEP_WAKE_WINDOW_MS
 };
 
 static void BmsParam_SetU32Words(uint16_t *page_words, uint16_t index_l, uint32_t value)
@@ -86,6 +88,8 @@ void BmsParam_EncodeOther(const BmsConfig *cfg, uint16_t *page_words, uint16_t w
     BmsParam_SetU32Words(page_words, BMS_OTHER_IDX_CAP_DESIGN_L, cfg->design_capacity_mah);
     BmsParam_SetU32Words(page_words, BMS_OTHER_IDX_CAP_FLOOR_L, cfg->soh_learn_floor_mah);
     page_words[BMS_OTHER_IDX_CUR_DEADBAND] = cfg->current_deadband_ma;
+    page_words[BMS_OTHER_IDX_SLEEP_POLL_MS] = cfg->sleep_poll_interval_ms;
+    page_words[BMS_OTHER_IDX_SLEEP_WAKE_WINDOW_MS] = cfg->sleep_wake_window_ms;
 }
 
 bool BmsParam_DecodeProtect(BmsConfig *cfg, uint16_t start_offset, const uint16_t *values, uint16_t word_count)
@@ -149,6 +153,8 @@ bool BmsParam_DecodeOther(BmsConfig *cfg, uint16_t start_offset, const uint16_t 
     cfg->design_capacity_mah = BmsParam_GetU32Words(page, BMS_OTHER_IDX_CAP_DESIGN_L);
     cfg->soh_learn_floor_mah = BmsParam_GetU32Words(page, BMS_OTHER_IDX_CAP_FLOOR_L);
     cfg->current_deadband_ma = page[BMS_OTHER_IDX_CUR_DEADBAND];
+    cfg->sleep_poll_interval_ms = page[BMS_OTHER_IDX_SLEEP_POLL_MS];
+    cfg->sleep_wake_window_ms = page[BMS_OTHER_IDX_SLEEP_WAKE_WINDOW_MS];
 
     return true;
 }

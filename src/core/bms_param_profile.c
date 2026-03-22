@@ -25,7 +25,8 @@ static const BmsParamProfile g_profiles[] = {
             30000U, 30000U, 21000U, 80U,
             300U, 3000U, 300U,
             1200U, 300U, 1500U,
-            3600U, 2800U, 250U, 100U
+            3600U, 2800U, 250U, 100U,
+            4000U, 1200U
         }
     },
     {
@@ -43,7 +44,8 @@ static const BmsParamProfile g_profiles[] = {
             20000U, 20000U, 14000U, 60U,
             300U, 2400U, 300U,
             900U, 300U, 1200U,
-            4180U, 3000U, 200U, 80U
+            4180U, 3000U, 200U, 80U,
+            3000U, 1000U
         }
     }
 };

@@ -15,6 +15,7 @@
 #include "bms_policy_protection.h"
 #include "bms_policy_soc.h"
 #include "bms_policy_soh.h"
+#include "bms_param_codec.h"
 
 #include <assert.h>
 #include <string.h>
@@ -306,6 +307,24 @@ static void Test_ParamProfileShouldProvideVariants(void)
     assert(ncm_profile != 0);
     assert(ncm_profile->chemistry == BMS_CHEM_NCM);
     assert(ncm_profile->config.cell_ov_th_mv == 4250U);
+    assert(default_profile->config.sleep_poll_interval_ms == 5000U);
+    assert(default_profile->config.sleep_wake_window_ms == 1500U);
+}
+
+static void Test_ParamCodecShouldRoundTripSleepStrategy(void)
+{
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    uint16_t page[BMS_PARAM_OTHER_WORDS];
+    const uint16_t values[] = { 4200U, 1300U };
+
+    memset(page, 0, sizeof(page));
+    BmsParam_EncodeOther(&cfg, page, BMS_PARAM_OTHER_WORDS);
+    assert(page[12] == 5000U);
+    assert(page[13] == 1500U);
+
+    assert(BmsParam_DecodeOther(&cfg, 12U, values, 2U));
+    assert(cfg.sleep_poll_interval_ms == 4200U);
+    assert(cfg.sleep_wake_window_ms == 1300U);
 }
 
 static void Test_FaultSeverityShouldClassify(void)
@@ -813,6 +832,7 @@ int main(void)
     Test_NvramShouldRoundTrip();
     Test_EventLogShouldCaptureTransitions();
     Test_ParamProfileShouldProvideVariants();
+    Test_ParamCodecShouldRoundTripSleepStrategy();
     Test_FaultSeverityShouldClassify();
     Test_FlashBackendShouldExposeLayout();
     Test_SocShouldUseChemistrySpecificOcv();

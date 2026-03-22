@@ -123,6 +123,8 @@ typedef struct
     uint16_t soc_empty_anchor_mv;
     uint16_t soc_relax_blend_permille;
     uint16_t sleep_current_th_ma;
+    uint16_t sleep_poll_interval_ms;
+    uint16_t sleep_wake_window_ms;
 } BmsConfig;
 
 typedef struct

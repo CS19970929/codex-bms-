@@ -26,6 +26,20 @@ enum
     BMS_SLEEP_WAKE_WINDOW_MS = 1500U
 };
 
+static uint16_t BmsApp_GetSleepPollIntervalMs(void)
+{
+    return (g_bms_cfg.sleep_poll_interval_ms != 0U) ?
+           g_bms_cfg.sleep_poll_interval_ms :
+           (uint16_t)BMS_SLEEP_POLL_INTERVAL_MS;
+}
+
+static uint16_t BmsApp_GetSleepWakeWindowMs(void)
+{
+    return (g_bms_cfg.sleep_wake_window_ms != 0U) ?
+           g_bms_cfg.sleep_wake_window_ms :
+           (uint16_t)BMS_SLEEP_WAKE_WINDOW_MS;
+}
+
 static bool BmsApp_IsTimeDue(uint32_t now_ms, uint32_t deadline_ms)
 {
     return ((int32_t)(now_ms - deadline_ms) >= 0);
@@ -33,12 +47,12 @@ static bool BmsApp_IsTimeDue(uint32_t now_ms, uint32_t deadline_ms)
 
 static void BmsApp_ScheduleNextSleepPoll(uint32_t now_ms)
 {
-    g_bms_sleep_poll_deadline_ms = now_ms + BMS_SLEEP_POLL_INTERVAL_MS;
+    g_bms_sleep_poll_deadline_ms = now_ms + (uint32_t)BmsApp_GetSleepPollIntervalMs();
 }
 
 static void BmsApp_OpenSleepWakeWindow(uint32_t now_ms)
 {
-    g_bms_sleep_awake_until_ms = now_ms + BMS_SLEEP_WAKE_WINDOW_MS;
+    g_bms_sleep_awake_until_ms = now_ms + (uint32_t)BmsApp_GetSleepWakeWindowMs();
 }
 
 static bool BmsApp_ShouldRunSleepService(uint32_t now_ms)
