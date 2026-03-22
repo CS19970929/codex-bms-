@@ -1,5 +1,6 @@
 #include "bms_protocol_sci_frame.h"
 #include "bms_protocol_sci.h"
+#include "bms_protocol_sci_map.h"
 
 #include <string.h>
 
@@ -143,6 +144,30 @@ static uint8_t BmsProtocolSciFrame_ClassifyWriteError(uint16_t start_addr, uint1
     }
 
     return BMS_SCI_FRAME_ERROR_NULL;
+}
+
+static bool BmsProtocolSciFrame_IsMultiWritePageConsistent(uint16_t start_addr, uint16_t reg_count)
+{
+    uint16_t last_addr;
+
+    if (reg_count == 0U)
+    {
+        return false;
+    }
+
+    last_addr = (uint16_t)(start_addr + reg_count - 1U);
+
+    if (BmsSciMap_IsProtectPage(start_addr))
+    {
+        return BmsSciMap_IsProtectPage(last_addr);
+    }
+
+    if (BmsSciMap_IsOtherPage(start_addr))
+    {
+        return BmsSciMap_IsOtherPage(last_addr);
+    }
+
+    return false;
 }
 
 static bool BmsProtocolSciFrame_BuildReadResponse(uint8_t slave_addr,
@@ -290,12 +315,43 @@ static bool BmsProtocolSciFrame_Handle(BmsContext *ctx,
     if (frame[1] == BMS_SCI_FRAME_CMD_WRITE_MULTI)
     {
         BmsSciWriteRequest req;
+        const uint16_t byte_count = frame[6];
         reg_count = (uint16_t)(((uint16_t)frame[4] << 8) | frame[5]);
         if ((reg_count == 0U) || (reg_count > BMS_SCI_FRAME_MAX_REG_COUNT))
         {
             return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
                                                       BMS_SCI_FRAME_CMD_WRITE_MULTI,
                                                       BMS_SCI_FRAME_ERROR_DATA_INVALID,
+                                                      response,
+                                                      response_capacity,
+                                                      response_len);
+        }
+
+        if (byte_count != (uint16_t)(reg_count * 2U))
+        {
+            return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
+                                                      BMS_SCI_FRAME_CMD_WRITE_MULTI,
+                                                      BMS_SCI_FRAME_ERROR_DATA_INVALID,
+                                                      response,
+                                                      response_capacity,
+                                                      response_len);
+        }
+
+        if (BmsProtocolSci_IsControlCommand(start_addr))
+        {
+            return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
+                                                      BMS_SCI_FRAME_CMD_WRITE_MULTI,
+                                                      BMS_SCI_FRAME_ERROR_CMD_INVALID,
+                                                      response,
+                                                      response_capacity,
+                                                      response_len);
+        }
+
+        if (!BmsProtocolSciFrame_IsMultiWritePageConsistent(start_addr, reg_count))
+        {
+            return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
+                                                      BMS_SCI_FRAME_CMD_WRITE_MULTI,
+                                                      BMS_SCI_FRAME_ERROR_ADDR_INVALID,
                                                       response,
                                                       response_capacity,
                                                       response_len);

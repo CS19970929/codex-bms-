@@ -615,6 +615,81 @@ static void Test_CommShouldHandleSciBroadcastWriteWithoutResponse(void)
     assert(g_test_tx_len == 0U);
 }
 
+static void Test_CommShouldValidateSciMultiWrite(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    uint8_t frame[13];
+    uint16_t crc;
+
+    memset(&ctx, 0, sizeof(ctx));
+    BmsComm_Init(&ctx, &cfg);
+
+    frame[0] = BMS_SCI_FRAME_SLAVE_ADDR;
+    frame[1] = BMS_SCI_FRAME_CMD_WRITE_MULTI;
+    frame[2] = 0x10U;
+    frame[3] = 0x05U;
+    frame[4] = 0x00U;
+    frame[5] = 0x02U;
+    frame[6] = 0x04U;
+    frame[7] = 0x00U;
+    frame[8] = 0x64U;
+    frame[9] = 0x00U;
+    frame[10] = 0x65U;
+    crc = Test_CommCrc16Rtu(frame, 11U);
+    frame[11] = (uint8_t)(crc & 0x00FFU);
+    frame[12] = (uint8_t)(crc >> 8);
+    Test_CommLoadRx(frame, sizeof(frame));
+    BmsComm_Poll();
+    assert(g_test_tx_len == 5U);
+    assert(g_test_tx_stream[1] == (uint8_t)(BMS_SCI_FRAME_CMD_WRITE_MULTI | 0x80U));
+    assert(g_test_tx_stream[2] == BMS_SCI_FRAME_ERROR_CMD_INVALID);
+
+    frame[0] = BMS_SCI_FRAME_SLAVE_ADDR;
+    frame[1] = BMS_SCI_FRAME_CMD_WRITE_MULTI;
+    frame[2] = 0x21U;
+    frame[3] = 0x0FU;
+    frame[4] = 0x00U;
+    frame[5] = 0x02U;
+    frame[6] = 0x04U;
+    frame[7] = 0x00U;
+    frame[8] = 0x64U;
+    frame[9] = 0x00U;
+    frame[10] = 0x65U;
+    crc = Test_CommCrc16Rtu(frame, 11U);
+    frame[11] = (uint8_t)(crc & 0x00FFU);
+    frame[12] = (uint8_t)(crc >> 8);
+    Test_CommLoadRx(frame, sizeof(frame));
+    BmsComm_Poll();
+    assert(g_test_tx_len == 5U);
+    assert(g_test_tx_stream[1] == (uint8_t)(BMS_SCI_FRAME_CMD_WRITE_MULTI | 0x80U));
+    assert(g_test_tx_stream[2] == BMS_SCI_FRAME_ERROR_ADDR_INVALID);
+
+    frame[0] = BMS_SCI_FRAME_SLAVE_ADDR;
+    frame[1] = BMS_SCI_FRAME_CMD_WRITE_MULTI;
+    frame[2] = 0x21U;
+    frame[3] = 0x00U;
+    frame[4] = 0x00U;
+    frame[5] = 0x02U;
+    frame[6] = 0x04U;
+    frame[7] = 0x10U;
+    frame[8] = 0x68U;
+    frame[9] = 0x0FU;
+    frame[10] = 0xA0U;
+    crc = Test_CommCrc16Rtu(frame, 11U);
+    frame[11] = (uint8_t)(crc & 0x00FFU);
+    frame[12] = (uint8_t)(crc >> 8);
+    Test_CommLoadRx(frame, sizeof(frame));
+    BmsComm_Poll();
+    assert(g_test_tx_len == 6U);
+    assert(g_test_tx_stream[0] == BMS_SCI_FRAME_SLAVE_ADDR);
+    assert(g_test_tx_stream[1] == BMS_SCI_FRAME_CMD_WRITE_MULTI);
+    assert(g_test_tx_stream[2] == 0x21U);
+    assert(g_test_tx_stream[3] == 0x00U);
+    assert(g_test_tx_stream[4] == 0x00U);
+    assert(g_test_tx_stream[5] == 0x02U);
+}
+
 static void Test_CommShouldDispatchCustomerFrames(void)
 {
     BmsContext ctx;
@@ -675,6 +750,7 @@ int main(void)
     Test_CommShouldDispatchSciFrames();
     Test_CommShouldReportSciExceptions();
     Test_CommShouldHandleSciBroadcastWriteWithoutResponse();
+    Test_CommShouldValidateSciMultiWrite();
     Test_CommShouldDispatchCustomerFrames();
     return 0;
 }
