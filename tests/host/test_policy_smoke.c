@@ -423,7 +423,8 @@ static void Test_SciShouldExposeExtendedPages(void)
     assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
     assert(buffer[0] == cfg.balance_start_mv);
     assert(buffer[1] == cfg.balance_delta_mv);
-    assert(buffer[2] == cfg.balance_release_mv);
+    assert(buffer[2] == cfg.balance_max_on_s);
+    assert(buffer[3] == cfg.balance_min_off_s);
 
     req.start_addr = BMS_SCI_ADDR_EVENT_RECORD;
     req.reg_count = 4U;
@@ -454,6 +455,7 @@ static void Test_SciShouldReadIdentityBlocks(void)
     req.buffer = buffer;
     assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
     assert(buffer[0] != 0U);
+    assert(BmsProtocolSci_IsReadableRange(BMS_SCI_ADDR_SN_SERIAL_NUM, 4U));
 
     req.start_addr = BMS_SCI_ADDR_SN_HARDWARE_VER;
     assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
@@ -462,6 +464,7 @@ static void Test_SciShouldReadIdentityBlocks(void)
     req.start_addr = BMS_SCI_ADDR_SN_SOFTWARE_VER;
     assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
     assert(buffer[0] != 0U);
+    assert(!BmsProtocolSci_IsReadableRange(BMS_SCI_ADDR_SN_SOFTWARE_VER, 9U));
 }
 
 static void Test_SciShouldHandleControlCommands(void)

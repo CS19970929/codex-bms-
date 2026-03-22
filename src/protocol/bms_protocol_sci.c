@@ -334,29 +334,35 @@ static bool BmsProtocolSci_ReadOtherPage(const BmsConfig *cfg, const BmsSciReadR
     return true;
 }
 
-static bool BmsProtocolSci_ReadCanAddPage(const BmsSciReadRequest *req)
+static bool BmsProtocolSci_ReadCanAddPage(const BmsConfig *cfg, const BmsSciReadRequest *req)
 {
     uint16_t page[BMS_SCI_PAGE_CANADD_WORDS];
     uint16_t i;
-    const BmsConfig default_cfg = BMS_DEFAULT_CONFIG;
+    const BmsConfig *page_cfg = cfg;
+
+    if (page_cfg == 0)
+    {
+        static const BmsConfig default_cfg = BMS_DEFAULT_CONFIG;
+        page_cfg = &default_cfg;
+    }
 
     memset(page, 0, sizeof(page));
-    page[0] = default_cfg.balance_start_mv;
-    page[1] = default_cfg.balance_delta_mv;
-    page[2] = default_cfg.balance_release_mv;
-    page[3] = 2U;
-    page[4] = 0U;
-    page[5] = 0U;
-    page[6] = 0U;
-    page[7] = 0U;
-    page[8] = (uint16_t)(default_cfg.current_deadband_ma / 10U);
-    page[9] = (uint16_t)(default_cfg.current_deadband_ma / 10U);
+    page[0] = page_cfg->balance_start_mv;
+    page[1] = page_cfg->balance_delta_mv;
+    page[2] = page_cfg->balance_max_on_s;
+    page[3] = page_cfg->balance_min_off_s;
+    page[4] = (uint16_t)(page_cfg->balance_max_on_s / 2U);
+    page[5] = (uint16_t)(page_cfg->balance_max_on_s / 2U);
+    page[6] = page_cfg->fault_trip_delay_ms;
+    page[7] = page_cfg->fault_release_delay_ms;
+    page[8] = (uint16_t)(page_cfg->current_deadband_ma / 10U);
+    page[9] = (uint16_t)(page_cfg->sleep_current_th_ma / 10U);
     page[10] = 0U;
     page[11] = 0U;
-    page[12] = 0U;
-    page[13] = 0U;
-    page[14] = 0U;
-    page[15] = 0U;
+    page[12] = page_cfg->sleep_entry_delay_s;
+    page[13] = page_cfg->idle_entry_delay_s;
+    page[14] = (uint16_t)(page_cfg->nominal_capacity_mah / 1000U);
+    page[15] = (uint16_t)(page_cfg->design_capacity_mah / 1000U);
 
     for (i = 0U; i < req->reg_count; ++i)
     {
@@ -428,7 +434,8 @@ static bool BmsProtocolSci_IsIdentityRange(uint16_t start_addr, uint16_t reg_cou
     last_addr = (uint16_t)(start_addr + reg_count - 1U);
     if ((start_addr >= BMS_SCI_ADDR_SN_SERIAL_NUM) && (start_addr <= BMS_SCI_ADDR_SN_SOFTWARE_VER))
     {
-        return last_addr == start_addr;
+        return (last_addr >= start_addr) &&
+               (last_addr < (uint16_t)(start_addr + 8U));
     }
 
     return false;
@@ -585,7 +592,7 @@ bool BmsProtocolSci_ReadWithConfig(const BmsContext *ctx, const BmsConfig *cfg, 
 
     if (BmsSciMap_IsCanAddPage(req->start_addr))
     {
-        return BmsProtocolSci_ReadCanAddPage(req);
+        return BmsProtocolSci_ReadCanAddPage(cfg, req);
     }
 
     if ((req->start_addr >= BMS_SCI_ADDR_SN_SERIAL_NUM) &&
