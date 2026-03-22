@@ -44,7 +44,8 @@
 
 - host 侧 `cmake` 构建通过
 - host 侧策略冒烟测试通过
-- 基础 `nvram` 抽象和读写回归已具备
+- 基础 `nvram` 双槽位抽象和读写回归已具备
+- 基础事件日志和参数模板矩阵已具备
 
 ## 3. 仍未完成的工作
 
@@ -93,7 +94,8 @@
 
 当前状态：
 
-- [bms_nvram.c](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/src/storage/bms_nvram.c) 只是 RAM 内镜像，不是量产实现
+- [bms_nvram.c](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/src/storage/bms_nvram.c) 已具备双槽位和 backend 抽象
+- 当前默认 backend 仍是 RAM，不是量产 Flash 实现
 
 必须补：
 
@@ -112,8 +114,8 @@
 
 当前状态：
 
-- 已有统一配置结构和基础编解码
-- 还没有按项目形态形成完整参数矩阵
+- 已有统一配置结构、基础编解码和参数模板矩阵
+- 还没有扩展到项目全量参数族
 
 必须补：
 
@@ -238,7 +240,7 @@
 
 当前状态：
 
-- 只有策略冒烟测试
+- 已有策略冒烟测试，以及 `nvram / event / param profile` 基础测试
 
 必须补：
 
@@ -251,9 +253,13 @@
 
 ### 3.4.2 事件与黑匣子未实现
 
+当前状态：
+
+- 已有 RAM 环形事件日志
+- 已能记录 fault 边沿、power state 变化、balance mask 变化和 boot 事件
+
 必须补：
 
-- 故障事件记录
 - 最近 N 次保护触发快照
 - 上下电原因
 - 睡眠/唤醒原因

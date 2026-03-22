@@ -6,6 +6,7 @@
 typedef struct
 {
     uint32_t magic;
+    uint32_t sequence;
     uint16_t version;
     uint16_t reserved;
     BmsConfig config;
@@ -13,6 +14,13 @@ typedef struct
     uint32_t crc32;
 } BmsNvramImage;
 
+typedef struct
+{
+    bool (*read_slot)(uint8_t slot, BmsNvramImage *image);
+    bool (*write_slot)(uint8_t slot, const BmsNvramImage *image);
+} BmsNvramBackend;
+
+void BmsNvram_SetBackend(const BmsNvramBackend *backend);
 bool BmsNvram_Load(BmsConfig *cfg, BmsEstimator *estimator);
 bool BmsNvram_Save(const BmsConfig *cfg, const BmsEstimator *estimator);
 

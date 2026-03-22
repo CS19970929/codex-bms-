@@ -4,9 +4,12 @@
 
 #define BMS_NVRAM_MAGIC   0x424D5331UL
 #define BMS_NVRAM_VERSION 0x0001U
+#define BMS_NVRAM_SLOT_COUNT 2U
 
-static BmsNvramImage g_bms_nvram_image;
-static bool g_bms_nvram_valid;
+static BmsNvramImage g_bms_nvram_slots[BMS_NVRAM_SLOT_COUNT];
+static bool g_bms_nvram_valid[BMS_NVRAM_SLOT_COUNT];
+static uint32_t g_bms_nvram_sequence;
+static const BmsNvramBackend *g_bms_nvram_backend;
 
 static uint32_t BmsNvram_CalcCrc32(const uint8_t *data, uint32_t length)
 {
@@ -36,43 +39,100 @@ static void BmsNvram_BuildImage(BmsNvramImage *image, const BmsConfig *cfg, cons
 
     memset(image, 0, sizeof(*image));
     image->magic = BMS_NVRAM_MAGIC;
+    image->sequence = ++g_bms_nvram_sequence;
     image->version = BMS_NVRAM_VERSION;
     image->config = *cfg;
     image->estimator = *estimator;
     image->crc32 = BmsNvram_CalcCrc32((const uint8_t *)image, (uint32_t)sizeof(*image) - sizeof(image->crc32));
 }
 
-bool BmsNvram_Load(BmsConfig *cfg, BmsEstimator *estimator)
+static bool BmsNvram_DefaultReadSlot(uint8_t slot, BmsNvramImage *image)
 {
-    const uint32_t expected_crc =
-        BmsNvram_CalcCrc32((const uint8_t *)&g_bms_nvram_image,
-                           (uint32_t)sizeof(g_bms_nvram_image) - sizeof(g_bms_nvram_image.crc32));
-
-    if ((!g_bms_nvram_valid) || (cfg == 0) || (estimator == 0))
+    if ((slot >= BMS_NVRAM_SLOT_COUNT) || (image == 0) || (!g_bms_nvram_valid[slot]))
     {
         return false;
     }
 
-    if ((g_bms_nvram_image.magic != BMS_NVRAM_MAGIC) ||
-        (g_bms_nvram_image.version != BMS_NVRAM_VERSION) ||
-        (g_bms_nvram_image.crc32 != expected_crc))
-    {
-        return false;
-    }
-
-    *cfg = g_bms_nvram_image.config;
-    *estimator = g_bms_nvram_image.estimator;
+    *image = g_bms_nvram_slots[slot];
     return true;
 }
 
-bool BmsNvram_Save(const BmsConfig *cfg, const BmsEstimator *estimator)
+static bool BmsNvram_DefaultWriteSlot(uint8_t slot, const BmsNvramImage *image)
 {
+    if ((slot >= BMS_NVRAM_SLOT_COUNT) || (image == 0))
+    {
+        return false;
+    }
+
+    g_bms_nvram_slots[slot] = *image;
+    g_bms_nvram_valid[slot] = true;
+    return true;
+}
+
+void BmsNvram_SetBackend(const BmsNvramBackend *backend)
+{
+    g_bms_nvram_backend = backend;
+}
+
+bool BmsNvram_Load(BmsConfig *cfg, BmsEstimator *estimator)
+{
+    uint8_t slot;
+    bool found = false;
+    BmsNvramImage selected;
+
     if ((cfg == 0) || (estimator == 0))
     {
         return false;
     }
 
-    BmsNvram_BuildImage(&g_bms_nvram_image, cfg, estimator);
-    g_bms_nvram_valid = true;
+    for (slot = 0U; slot < BMS_NVRAM_SLOT_COUNT; ++slot)
+    {
+        BmsNvramImage image;
+        const bool ok = (g_bms_nvram_backend != 0) ? g_bms_nvram_backend->read_slot(slot, &image)
+                                                   : BmsNvram_DefaultReadSlot(slot, &image);
+        if (!ok)
+        {
+            continue;
+        }
+
+        if ((image.magic != BMS_NVRAM_MAGIC) ||
+            (image.version != BMS_NVRAM_VERSION) ||
+            (image.crc32 != BmsNvram_CalcCrc32((const uint8_t *)&image, (uint32_t)sizeof(image) - sizeof(image.crc32))))
+        {
+            continue;
+        }
+
+        if ((!found) || (image.sequence > selected.sequence))
+        {
+            selected = image;
+            found = true;
+        }
+    }
+
+    if (!found)
+    {
+        return false;
+    }
+
+    g_bms_nvram_sequence = selected.sequence;
+    *cfg = selected.config;
+    *estimator = selected.estimator;
     return true;
+}
+
+bool BmsNvram_Save(const BmsConfig *cfg, const BmsEstimator *estimator)
+{
+    BmsNvramImage image;
+    uint8_t slot;
+
+    if ((cfg == 0) || (estimator == 0))
+    {
+        return false;
+    }
+
+    BmsNvram_BuildImage(&image, cfg, estimator);
+    slot = (uint8_t)(image.sequence % BMS_NVRAM_SLOT_COUNT);
+
+    return (g_bms_nvram_backend != 0) ? g_bms_nvram_backend->write_slot(slot, &image)
+                                      : BmsNvram_DefaultWriteSlot(slot, &image);
 }

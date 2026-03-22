@@ -1,5 +1,7 @@
 #include "bms_cfg.h"
+#include "bms_event_log.h"
 #include "bms_nvram.h"
+#include "bms_param_profile.h"
 #include "bms_policy_balance.h"
 #include "bms_policy_power.h"
 #include "bms_policy_protection.h"
@@ -114,6 +116,51 @@ static void Test_NvramShouldRoundTrip(void)
     assert(loaded_cfg.nominal_capacity_mah == cfg.nominal_capacity_mah);
     assert(loaded_estimator.soc_permille == estimator.soc_permille);
     assert(loaded_estimator.learned_capacity_mah == estimator.learned_capacity_mah);
+
+    estimator.soc_permille = 345U;
+    assert(BmsNvram_Save(&cfg, &estimator));
+    memset(&loaded_estimator, 0, sizeof(loaded_estimator));
+    assert(BmsNvram_Load(&loaded_cfg, &loaded_estimator));
+    assert(loaded_estimator.soc_permille == 345U);
+}
+
+static void Test_EventLogShouldCaptureTransitions(void)
+{
+    BmsContext ctx;
+    BmsEventRecord record;
+
+    memset(&ctx, 0, sizeof(ctx));
+    BmsEventLog_Init();
+
+    ctx.uptime_s = 12U;
+    ctx.faults.cell_ov = true;
+    ctx.sample.cell_max_mv = 4250U;
+    BmsEventLog_CaptureFaultTransitions(&ctx);
+    assert(BmsEventLog_GetCount() == 1U);
+    assert(BmsEventLog_GetLatest(0U, &record));
+    assert(record.code == BMS_EVENT_CELL_OV);
+
+    ctx.power_state = BMS_POWER_SLEEP;
+    ctx.actuator.balance_mask = 0x0003U;
+    BmsEventLog_CaptureStateTransitions(&ctx);
+    assert(BmsEventLog_GetLatest(0U, &record));
+    assert(record.code == BMS_EVENT_BALANCE_STATE_CHANGE);
+    assert(BmsEventLog_GetLatest(1U, &record));
+    assert(record.code == BMS_EVENT_POWER_STATE_CHANGE);
+}
+
+static void Test_ParamProfileShouldProvideVariants(void)
+{
+    const BmsParamProfile *default_profile = BmsParamProfile_GetDefault();
+    const BmsParamProfile *ncm_profile = BmsParamProfile_Get(BMS_PROFILE_NCM_13S_20AH);
+
+    assert(default_profile != 0);
+    assert(default_profile->series_cells == 16U);
+    assert(default_profile->config.nominal_capacity_mah == 100000U);
+
+    assert(ncm_profile != 0);
+    assert(ncm_profile->chemistry == BMS_CHEM_NCM);
+    assert(ncm_profile->config.cell_ov_th_mv == 4250U);
 }
 
 int main(void)
@@ -123,5 +170,7 @@ int main(void)
     Test_SocSohShouldConverge();
     Test_PowerShouldStayActiveWhenCharging();
     Test_NvramShouldRoundTrip();
+    Test_EventLogShouldCaptureTransitions();
+    Test_ParamProfileShouldProvideVariants();
     return 0;
 }

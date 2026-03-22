@@ -6,6 +6,8 @@
 #include "bms_policy_protection.h"
 #include "bms_policy_soc.h"
 #include "bms_policy_soh.h"
+#include "bms_param_profile.h"
+#include "bms_event_log.h"
 #include "bms_nvram.h"
 
 #include <string.h>
@@ -49,7 +51,13 @@ static void BmsApp_ApplyPowerState(void)
 
 void BmsApp_Init(BmsAfeType afe_type)
 {
+    const BmsParamProfile *default_profile = BmsParamProfile_GetDefault();
+
     memset(&g_bms_ctx, 0, sizeof(g_bms_ctx));
+    if (default_profile != 0)
+    {
+        g_bms_cfg = default_profile->config;
+    }
 
     g_bms_ctx.afe_type = afe_type;
     g_bms_ctx.power_state = BMS_POWER_ACTIVE;
@@ -63,7 +71,9 @@ void BmsApp_Init(BmsAfeType afe_type)
     g_bms_ctx.estimator.learned_capacity_mah = g_bms_cfg.nominal_capacity_mah;
     g_bms_ctx.estimator.coulomb_mah_x100 = (uint32_t)g_bms_cfg.nominal_capacity_mah * 50U;
 
+    BmsEventLog_Init();
     (void)BmsNvram_Load(&g_bms_cfg, &g_bms_ctx.estimator);
+    BmsEventLog_Push(g_bms_ctx.uptime_s, BMS_EVENT_BOOT, (uint16_t)afe_type, g_bms_cfg.nominal_capacity_mah);
 
     BmsAfe_RegisterBuiltinDrivers();
     (void)BmsAfe_Select(afe_type);
@@ -92,6 +102,7 @@ void BmsApp_Task100ms(void)
 
     BmsPolicyProtection_Run(&g_bms_ctx, &g_bms_cfg, 100U);
     BmsAlgo_UpdateRunState(&g_bms_ctx);
+    BmsEventLog_CaptureFaultTransitions(&g_bms_ctx);
 
     g_bms_ctx.power_state = BmsPolicyPower_Decide(&g_bms_ctx, &g_bms_cfg);
     g_bms_ctx.actuator.power_state = g_bms_ctx.power_state;
@@ -106,6 +117,7 @@ void BmsApp_Task500ms(void)
     g_bms_ctx.actuator.balance_mask = BmsPolicyBalance_BuildMask(&g_bms_ctx, &g_bms_cfg, 500U);
     (void)BmsAfe_SetBalanceMask(g_bms_ctx.actuator.balance_mask);
     BmsPolicySoc_Update(&g_bms_ctx, &g_bms_cfg, 500U);
+    BmsEventLog_CaptureStateTransitions(&g_bms_ctx);
 }
 
 void BmsApp_Task1s(void)

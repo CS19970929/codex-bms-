@@ -15,6 +15,8 @@ set(BMS_TEMPLATE_CORE_SOURCES
     src/core/bms_algo.c
     src/core/bms_app.c
     src/core/bms_param_codec.c
+    src/core/bms_param_profile.c
+    src/storage/bms_event_log.c
     src/storage/bms_nvram.c
     src/policy/bms_policy_protection.c
     src/policy/bms_policy_balance.c
@@ -99,6 +101,8 @@ if(BMS_TEMPLATE_BUILD_HOST)
     add_executable(bms_template_policy_smoke
         tests/host/test_policy_smoke.c
         src/core/bms_algo.c
+        src/core/bms_param_profile.c
+        src/storage/bms_event_log.c
         src/storage/bms_nvram.c
         src/policy/bms_policy_protection.c
         src/policy/bms_policy_balance.c
