@@ -117,6 +117,7 @@
 - `RXNE` 中断到来时置位 `wake_event`
 - `RXNE` 中断到来时，唤醒源记为 `COMM`
 - `EXTI` 中断到来时，唤醒源记为 `EXTI`
+- `EXTI` 当前已带项目级去抖骨架，默认 `30ms`
 - 主控 `10ms` 任务读取串口状态，并将其并入 `comm_active`
 - `Sleep/Stop` 返回后，如果没有其他显式唤醒源，则默认记为 `PERIODIC`
 
@@ -159,6 +160,11 @@
 - `sleep_wake_window_ms`
 
 后续可以按项目、客户、AFE 特性直接调参数，不需要再改主控源码。
+
+同时，`0x2300` 页当前已把这两个参数映射到：
+
+- `SLEEP_RES1 -> sleep_poll_interval_ms`
+- `SLEEP_RES2 -> sleep_wake_window_ms`
 
 ## 7. 低功耗事件留痕
 

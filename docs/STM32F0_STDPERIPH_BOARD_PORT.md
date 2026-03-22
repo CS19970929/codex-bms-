@@ -35,6 +35,7 @@
 - `EXT_WAKE = PA0 / EXTI0`
 - `baudrate = 9600`
 - `sysclk = 8MHz`
+- `ext wake debounce = 30ms`
 
 这些默认值只是为了把结构固定下来，不代表你的最终硬件定义。
 
@@ -68,6 +69,7 @@
 - `BMS_BOARD_EXT_WAKE_LINE`
 - `BMS_BOARD_EXT_WAKE_IRQn`
 - `BMS_BOARD_EXT_WAKE_TRIGGER`
+- `BMS_BOARD_EXT_WAKE_DEBOUNCE_MS`
 - `BMS_BOARD_IWDG_PRESCALER`
 - `BMS_BOARD_IWDG_RELOAD`
 

@@ -527,6 +527,12 @@ static void Test_SciShouldExposeExtendedPages(void)
     assert(buffer[2] == cfg.balance_max_on_s);
     assert(buffer[3] == cfg.balance_min_off_s);
 
+    req.start_addr = (uint16_t)(BMS_SCI_ADDR_RW_OTHER_CANADD + BMS_SCI_CANADD_SLEEP_RES1);
+    req.reg_count = 2U;
+    assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));
+    assert(buffer[0] == cfg.sleep_poll_interval_ms);
+    assert(buffer[1] == cfg.sleep_wake_window_ms);
+
     req.start_addr = BMS_SCI_ADDR_EVENT_RECORD;
     req.reg_count = 4U;
     assert(BmsProtocolSci_ReadWithConfig(&ctx, &cfg, &req));

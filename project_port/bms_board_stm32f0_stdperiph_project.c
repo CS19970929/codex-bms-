@@ -86,6 +86,10 @@ static uint32_t g_project_sysclk_hz = 8000000UL;
 #define BMS_BOARD_EXT_WAKE_TRIGGER EXTI_Trigger_Falling
 #endif
 
+#ifndef BMS_BOARD_EXT_WAKE_DEBOUNCE_MS
+#define BMS_BOARD_EXT_WAKE_DEBOUNCE_MS 30U
+#endif
+
 #define BMS_BOARD_UART_RX_BUF_SIZE 128U
 
 static volatile uint8_t g_uart_rx_buf[BMS_BOARD_UART_RX_BUF_SIZE];
@@ -95,6 +99,7 @@ static volatile uint16_t g_uart_rx_overflow;
 static volatile bool g_uart_tx_busy;
 static volatile bool g_uart_wake_event;
 static volatile BmsBoardWakeSource g_board_wake_source = BMS_BOARD_WAKE_RESET;
+static volatile uint32_t g_ext_wake_last_ms;
 
 static const BmsBoardRs485UartConfig g_rs485_uart_cfg =
 {
@@ -572,7 +577,13 @@ void EXTI0_1_IRQHandler(void)
 {
     if (EXTI_GetITStatus(g_ext_wake_cfg.exti_line) != RESET)
     {
-        g_board_wake_source = BMS_BOARD_WAKE_EXTI;
+        const uint32_t now_ms = g_project_tick_ms;
+
+        if ((uint32_t)(now_ms - g_ext_wake_last_ms) >= BMS_BOARD_EXT_WAKE_DEBOUNCE_MS)
+        {
+            g_ext_wake_last_ms = now_ms;
+            g_board_wake_source = BMS_BOARD_WAKE_EXTI;
+        }
         EXTI_ClearITPendingBit(g_ext_wake_cfg.exti_line);
     }
 }

@@ -388,8 +388,8 @@ static bool BmsProtocolSci_ReadCanAddPage(const BmsConfig *cfg, const BmsSciRead
     page[BMS_SCI_CANADD_SLEEP_TIME_LOW] = page_cfg->idle_entry_delay_s;
     page[BMS_SCI_CANADD_SLEEP_I_CHG] = (uint16_t)(page_cfg->sleep_current_th_ma / 10U);
     page[BMS_SCI_CANADD_SLEEP_I_DSG] = (uint16_t)(page_cfg->sleep_current_th_ma / 10U);
-    page[BMS_SCI_CANADD_SLEEP_RES1] = 0U;
-    page[BMS_SCI_CANADD_SLEEP_RES2] = 0U;
+    page[BMS_SCI_CANADD_SLEEP_RES1] = page_cfg->sleep_poll_interval_ms;
+    page[BMS_SCI_CANADD_SLEEP_RES2] = page_cfg->sleep_wake_window_ms;
     page[BMS_SCI_CANADD_SOC_AH] = (uint16_t)(page_cfg->nominal_capacity_mah / 1000U);
     page[BMS_SCI_CANADD_SOC_CYCLE_TIME] = (uint16_t)(page_cfg->design_capacity_mah / 1000U);
     page[BMS_SCI_CANADD_SOC_RES1] = 0U;

@@ -85,6 +85,8 @@
 - `CS_CUR_DSGMAX` -> `sleep_current_th_ma / 10`
 - `SLEEP_V_NORMAL` -> `sleep_entry_delay_s`
 - `SLEEP_TIME_NORMAL` -> `idle_entry_delay_s`
+- `SLEEP_RES1` -> `sleep_poll_interval_ms`
+- `SLEEP_RES2` -> `sleep_wake_window_ms`
 - `SOC_AH` -> `nominal_capacity_mah / 1000`
 - `SOC_CYCLE_TIME` -> `design_capacity_mah / 1000`
 - `HEAT_* / COOL_*` -> 温度阈值和延时的模板映射
