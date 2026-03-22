@@ -5,11 +5,14 @@
 #define BMS_NVRAM_MAGIC   0x424D5331UL
 #define BMS_NVRAM_VERSION 0x0001U
 #define BMS_NVRAM_SLOT_COUNT 2U
+#define BMS_NVRAM_DEFER_SAVE_DELAY_MS 5000U
 
 static BmsNvramImage g_bms_nvram_slots[BMS_NVRAM_SLOT_COUNT];
 static bool g_bms_nvram_valid[BMS_NVRAM_SLOT_COUNT];
 static uint32_t g_bms_nvram_sequence;
 static const BmsNvramBackend *g_bms_nvram_backend;
+static bool g_bms_nvram_save_pending;
+static uint32_t g_bms_nvram_defer_ms;
 
 static uint32_t BmsNvram_CalcCrc32(const uint8_t *data, uint32_t length)
 {
@@ -74,6 +77,12 @@ void BmsNvram_SetBackend(const BmsNvramBackend *backend)
     g_bms_nvram_backend = backend;
 }
 
+void BmsNvram_InitRuntime(void)
+{
+    g_bms_nvram_save_pending = false;
+    g_bms_nvram_defer_ms = 0U;
+}
+
 bool BmsNvram_Load(BmsConfig *cfg, BmsEstimator *estimator)
 {
     uint8_t slot;
@@ -133,6 +142,36 @@ bool BmsNvram_Save(const BmsConfig *cfg, const BmsEstimator *estimator)
     BmsNvram_BuildImage(&image, cfg, estimator);
     slot = (uint8_t)(image.sequence % BMS_NVRAM_SLOT_COUNT);
 
-    return (g_bms_nvram_backend != 0) ? g_bms_nvram_backend->write_slot(slot, &image)
-                                      : BmsNvram_DefaultWriteSlot(slot, &image);
+    if ((g_bms_nvram_backend != 0) ? g_bms_nvram_backend->write_slot(slot, &image)
+                                   : BmsNvram_DefaultWriteSlot(slot, &image))
+    {
+        g_bms_nvram_save_pending = false;
+        g_bms_nvram_defer_ms = 0U;
+        return true;
+    }
+
+    return false;
+}
+
+void BmsNvram_RequestDeferredSave(void)
+{
+    g_bms_nvram_save_pending = true;
+    g_bms_nvram_defer_ms = BMS_NVRAM_DEFER_SAVE_DELAY_MS;
+}
+
+bool BmsNvram_ServiceDeferred(const BmsConfig *cfg, const BmsEstimator *estimator, uint32_t elapsed_ms)
+{
+    if (!g_bms_nvram_save_pending)
+    {
+        return false;
+    }
+
+    if (elapsed_ms >= g_bms_nvram_defer_ms)
+    {
+        g_bms_nvram_defer_ms = 0U;
+        return BmsNvram_Save(cfg, estimator);
+    }
+
+    g_bms_nvram_defer_ms -= elapsed_ms;
+    return false;
 }

@@ -5,6 +5,7 @@
 #include "bms_protocol_sci_map.h"
 #include "bms_protocol_snapshot.h"
 #include "bms_event_log.h"
+#include "bms_nvram.h"
 
 #include <string.h>
 
@@ -683,6 +684,7 @@ bool BmsProtocolSci_Write(BmsContext *ctx, BmsConfig *cfg, const BmsSciWriteRequ
                 const uint16_t soc_permille = (uint16_t)(req->buffer[0] <= 1000U ? req->buffer[0] : (req->buffer[0] * 10U));
                 ctx->estimator.soc_permille = (soc_permille <= 1000U) ? soc_permille : 1000U;
                 ctx->estimator.coulomb_mah_x100 = ((uint32_t)ctx->estimator.learned_capacity_mah * 100U * ctx->estimator.soc_permille) / 1000U;
+                BmsNvram_RequestDeferredSave();
             }
             return true;
         case BMS_SCI_CMD_SWITCH_ON:
@@ -722,12 +724,22 @@ bool BmsProtocolSci_Write(BmsContext *ctx, BmsConfig *cfg, const BmsSciWriteRequ
 
     if (BmsSciMap_IsProtectPage(req->start_addr))
     {
-        return BmsParam_DecodeProtect(cfg, BmsSciMap_ProtectOffset(req->start_addr), req->buffer, req->reg_count);
+        if (BmsParam_DecodeProtect(cfg, BmsSciMap_ProtectOffset(req->start_addr), req->buffer, req->reg_count))
+        {
+            BmsNvram_RequestDeferredSave();
+            return true;
+        }
+        return false;
     }
 
     if (BmsSciMap_IsOtherPage(req->start_addr))
     {
-        return BmsParam_DecodeOther(cfg, BmsSciMap_OtherOffset(req->start_addr), req->buffer, req->reg_count);
+        if (BmsParam_DecodeOther(cfg, BmsSciMap_OtherOffset(req->start_addr), req->buffer, req->reg_count))
+        {
+            BmsNvram_RequestDeferredSave();
+            return true;
+        }
+        return false;
     }
 
     return false;

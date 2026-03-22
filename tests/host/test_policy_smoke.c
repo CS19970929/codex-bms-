@@ -271,6 +271,32 @@ static void Test_NvramShouldRoundTrip(void)
     assert(loaded_estimator.soc_permille == 345U);
 }
 
+static void Test_NvramShouldDeferSave(void)
+{
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    BmsEstimator estimator;
+    BmsConfig loaded_cfg;
+    BmsEstimator loaded_estimator;
+
+    memset(&estimator, 0, sizeof(estimator));
+    memset(&loaded_cfg, 0, sizeof(loaded_cfg));
+    memset(&loaded_estimator, 0, sizeof(loaded_estimator));
+
+    BmsNvram_InitRuntime();
+    estimator.soc_permille = 111U;
+    assert(BmsNvram_Save(&cfg, &estimator));
+
+    estimator.soc_permille = 222U;
+    BmsNvram_RequestDeferredSave();
+    assert(!BmsNvram_ServiceDeferred(&cfg, &estimator, 1000U));
+    assert(BmsNvram_Load(&loaded_cfg, &loaded_estimator));
+    assert(loaded_estimator.soc_permille == 111U);
+
+    assert(BmsNvram_ServiceDeferred(&cfg, &estimator, 4000U));
+    assert(BmsNvram_Load(&loaded_cfg, &loaded_estimator));
+    assert(loaded_estimator.soc_permille == 222U);
+}
+
 static void Test_EventLogShouldCaptureTransitions(void)
 {
     BmsContext ctx;
@@ -633,6 +659,38 @@ static void Test_SciShouldWriteLowPowerParams(void)
     assert(cfg.sleep_wake_window_ms == 1200U);
 }
 
+static void Test_SciWriteShouldRequestDeferredSave(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    BmsEstimator estimator;
+    BmsSciWriteRequest req;
+    uint16_t value;
+    BmsConfig loaded_cfg;
+    BmsEstimator loaded_estimator;
+
+    memset(&ctx, 0, sizeof(ctx));
+    memset(&estimator, 0, sizeof(estimator));
+    memset(&loaded_cfg, 0, sizeof(loaded_cfg));
+    memset(&loaded_estimator, 0, sizeof(loaded_estimator));
+
+    BmsNvram_InitRuntime();
+    assert(BmsNvram_Save(&cfg, &estimator));
+
+    value = 85U;
+    req.start_addr = 0x1005U;
+    req.reg_count = 1U;
+    req.buffer = &value;
+    assert(BmsProtocolSci_Write(&ctx, &cfg, &req));
+    assert(!BmsNvram_ServiceDeferred(&cfg, &ctx.estimator, 1000U));
+    assert(BmsNvram_Load(&loaded_cfg, &loaded_estimator));
+    assert(loaded_estimator.soc_permille != 85U);
+
+    assert(BmsNvram_ServiceDeferred(&cfg, &ctx.estimator, 4000U));
+    assert(BmsNvram_Load(&loaded_cfg, &loaded_estimator));
+    assert(loaded_estimator.soc_permille == 85U);
+}
+
 static void Test_CommShouldDispatchSciFrames(void)
 {
     BmsContext ctx;
@@ -882,6 +940,7 @@ int main(void)
     Test_PowerShouldStayActiveOnProtectFault();
     Test_PowerShouldStayActiveWhenCommPending();
     Test_NvramShouldRoundTrip();
+    Test_NvramShouldDeferSave();
     Test_EventLogShouldCaptureTransitions();
     Test_ParamProfileShouldProvideVariants();
     Test_ParamCodecShouldRoundTripSleepStrategy();
@@ -895,6 +954,7 @@ int main(void)
     Test_SciShouldReadIdentityBlocks();
     Test_SciShouldHandleControlCommands();
     Test_SciShouldWriteLowPowerParams();
+    Test_SciWriteShouldRequestDeferredSave();
     Test_CommShouldDispatchSciFrames();
     Test_CommShouldReportSciExceptions();
     Test_CommShouldHandleSciBroadcastWriteWithoutResponse();

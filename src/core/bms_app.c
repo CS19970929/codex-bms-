@@ -189,6 +189,7 @@ void BmsApp_Init(BmsAfeType afe_type)
     g_bms_sleep_awake_until_ms = 0U;
 
     BmsEventLog_Init();
+    BmsNvram_InitRuntime();
     (void)BmsNvram_Load(&g_bms_cfg, &g_bms_ctx.estimator);
     BmsEventLog_Push(g_bms_ctx.uptime_s, BMS_EVENT_BOOT, (uint16_t)afe_type, g_bms_cfg.nominal_capacity_mah);
 
@@ -263,6 +264,7 @@ void BmsApp_Task1s(void)
 {
     g_bms_ctx.uptime_s++;
     BmsPolicySoh_Update(&g_bms_ctx, &g_bms_cfg);
+    (void)BmsNvram_ServiceDeferred(&g_bms_cfg, &g_bms_ctx.estimator, 1000U);
 
     g_bms_save_divider++;
     if (g_bms_save_divider >= 60U)

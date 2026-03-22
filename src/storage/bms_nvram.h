@@ -21,7 +21,10 @@ typedef struct
 } BmsNvramBackend;
 
 void BmsNvram_SetBackend(const BmsNvramBackend *backend);
+void BmsNvram_InitRuntime(void);
 bool BmsNvram_Load(BmsConfig *cfg, BmsEstimator *estimator);
 bool BmsNvram_Save(const BmsConfig *cfg, const BmsEstimator *estimator);
+void BmsNvram_RequestDeferredSave(void);
+bool BmsNvram_ServiceDeferred(const BmsConfig *cfg, const BmsEstimator *estimator, uint32_t elapsed_ms);
 
 #endif
