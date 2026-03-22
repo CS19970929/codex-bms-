@@ -30,10 +30,17 @@
 
 #define BMS_SCI_PAGE_RUNTIME_WORDS      64U
 #define BMS_SCI_PAGE_CELL_WORDS         64U
+#define BMS_SCI_PAGE_TEMP_WORDS         32U
 
 bool BmsSciMap_IsRuntimePage(uint16_t start_addr);
 bool BmsSciMap_IsCellPage(uint16_t start_addr);
+bool BmsSciMap_IsTempPage(uint16_t start_addr);
+bool BmsSciMap_IsProtectPage(uint16_t start_addr);
+bool BmsSciMap_IsOtherPage(uint16_t start_addr);
 uint16_t BmsSciMap_RuntimeOffset(uint16_t addr);
 uint16_t BmsSciMap_CellOffset(uint16_t addr);
+uint16_t BmsSciMap_TempOffset(uint16_t addr);
+uint16_t BmsSciMap_ProtectOffset(uint16_t addr);
+uint16_t BmsSciMap_OtherOffset(uint16_t addr);
 
 #endif

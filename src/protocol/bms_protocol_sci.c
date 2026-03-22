@@ -1,4 +1,5 @@
 #include "bms_protocol_sci.h"
+#include "bms_param_codec.h"
 #include "bms_protocol_sci_map.h"
 #include "bms_protocol_snapshot.h"
 
@@ -73,7 +74,82 @@ static bool BmsProtocolSci_ReadCellPage(const BmsContext *ctx, const BmsSciReadR
     return true;
 }
 
+static bool BmsProtocolSci_ReadTempPage(const BmsContext *ctx, const BmsSciReadRequest *req)
+{
+    uint16_t temp_page[BMS_SCI_PAGE_TEMP_WORDS];
+    uint16_t i;
+
+    memset(temp_page, 0, sizeof(temp_page));
+
+    for (i = 0U; (i < ctx->sample.temp_count) && (i < BMS_SCI_PAGE_TEMP_WORDS); ++i)
+    {
+        temp_page[i] = (uint16_t)ctx->sample.temp_dC[i];
+    }
+
+    temp_page[8] = (uint16_t)(ctx->faults.chg_ot ? 1U : 0U);
+    temp_page[9] = (uint16_t)(ctx->faults.chg_ut ? 1U : 0U);
+    temp_page[10] = (uint16_t)(ctx->faults.dsg_ot ? 1U : 0U);
+    temp_page[11] = (uint16_t)(ctx->faults.dsg_ut ? 1U : 0U);
+
+    for (i = 0U; i < req->reg_count; ++i)
+    {
+        const uint16_t offset = (uint16_t)(BmsSciMap_TempOffset(req->start_addr) + i);
+        if (offset >= BMS_SCI_PAGE_TEMP_WORDS)
+        {
+            return false;
+        }
+        req->buffer[i] = temp_page[offset];
+    }
+
+    return true;
+}
+
+static bool BmsProtocolSci_ReadProtectPage(const BmsConfig *cfg, const BmsSciReadRequest *req)
+{
+    uint16_t page[BMS_PARAM_PROTECT_WORDS];
+    uint16_t i;
+
+    BmsParam_EncodeProtect(cfg, page, BMS_PARAM_PROTECT_WORDS);
+
+    for (i = 0U; i < req->reg_count; ++i)
+    {
+        const uint16_t offset = (uint16_t)(BmsSciMap_ProtectOffset(req->start_addr) + i);
+        if (offset >= BMS_PARAM_PROTECT_WORDS)
+        {
+            return false;
+        }
+        req->buffer[i] = page[offset];
+    }
+
+    return true;
+}
+
+static bool BmsProtocolSci_ReadOtherPage(const BmsConfig *cfg, const BmsSciReadRequest *req)
+{
+    uint16_t page[BMS_PARAM_OTHER_WORDS];
+    uint16_t i;
+
+    BmsParam_EncodeOther(cfg, page, BMS_PARAM_OTHER_WORDS);
+
+    for (i = 0U; i < req->reg_count; ++i)
+    {
+        const uint16_t offset = (uint16_t)(BmsSciMap_OtherOffset(req->start_addr) + i);
+        if (offset >= BMS_PARAM_OTHER_WORDS)
+        {
+            return false;
+        }
+        req->buffer[i] = page[offset];
+    }
+
+    return true;
+}
+
 bool BmsProtocolSci_Read(const BmsContext *ctx, const BmsSciReadRequest *req)
+{
+    return BmsProtocolSci_ReadWithConfig(ctx, 0, req);
+}
+
+bool BmsProtocolSci_ReadWithConfig(const BmsContext *ctx, const BmsConfig *cfg, const BmsSciReadRequest *req)
 {
     if ((ctx == 0) || (req == 0) || (req->buffer == 0) || (req->reg_count == 0U))
     {
@@ -90,13 +166,42 @@ bool BmsProtocolSci_Read(const BmsContext *ctx, const BmsSciReadRequest *req)
         return BmsProtocolSci_ReadCellPage(ctx, req);
     }
 
+    if (BmsSciMap_IsTempPage(req->start_addr))
+    {
+        return BmsProtocolSci_ReadTempPage(ctx, req);
+    }
+
+    if ((cfg != 0) && BmsSciMap_IsProtectPage(req->start_addr))
+    {
+        return BmsProtocolSci_ReadProtectPage(cfg, req);
+    }
+
+    if ((cfg != 0) && BmsSciMap_IsOtherPage(req->start_addr))
+    {
+        return BmsProtocolSci_ReadOtherPage(cfg, req);
+    }
+
     return false;
 }
 
 bool BmsProtocolSci_Write(BmsContext *ctx, BmsConfig *cfg, const BmsSciWriteRequest *req)
 {
     (void)ctx;
-    (void)cfg;
-    (void)req;
+
+    if ((cfg == 0) || (req == 0) || (req->buffer == 0) || (req->reg_count == 0U))
+    {
+        return false;
+    }
+
+    if (BmsSciMap_IsProtectPage(req->start_addr))
+    {
+        return BmsParam_DecodeProtect(cfg, BmsSciMap_ProtectOffset(req->start_addr), req->buffer, req->reg_count);
+    }
+
+    if (BmsSciMap_IsOtherPage(req->start_addr))
+    {
+        return BmsParam_DecodeOther(cfg, BmsSciMap_OtherOffset(req->start_addr), req->buffer, req->reg_count);
+    }
+
     return false;
 }

@@ -13,6 +13,7 @@ set(BMS_TEMPLATE_CORE_SOURCES
     src/core/bms_afe.c
     src/core/bms_algo.c
     src/core/bms_app.c
+    src/core/bms_param_codec.c
     src/app/bms_scheduler.c
     src/protocol/bms_protocol_sci.c
     src/protocol/bms_protocol_sci_map.c

@@ -18,6 +18,7 @@ typedef struct
 } BmsSciWriteRequest;
 
 bool BmsProtocolSci_Read(const BmsContext *ctx, const BmsSciReadRequest *req);
+bool BmsProtocolSci_ReadWithConfig(const BmsContext *ctx, const BmsConfig *cfg, const BmsSciReadRequest *req);
 bool BmsProtocolSci_Write(BmsContext *ctx, BmsConfig *cfg, const BmsSciWriteRequest *req);
 
 #endif
