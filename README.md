@@ -24,6 +24,7 @@
 当前完成度和剩余工作总览请看：
 
 - [REMAINING_WORK_AND_CLOSEOUT.md](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/docs/REMAINING_WORK_AND_CLOSEOUT.md)
+- [STM32F0_STDPERIPH_BOARD_PORT.md](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/docs/STM32F0_STDPERIPH_BOARD_PORT.md)
 
 ## 外部依赖
 

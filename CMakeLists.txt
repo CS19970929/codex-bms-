@@ -41,7 +41,7 @@ set(BMS_TEMPLATE_DEFAULT_PORT_SOURCES
 )
 
 set(BMS_TEMPLATE_PROJECT_PORT_SOURCES
-    project_port/bms_board_project_example.c
+    project_port/bms_board_stm32f0_stdperiph_project.c
     project_port/bms_sh367309_bridge_project_example.c
 )
 
@@ -86,6 +86,7 @@ target_include_directories(bms_template_core PUBLIC
     src/port/sh367305
     src/port/sh3673520
     src/port/bq76940
+    src/port/stm32f0
 )
 
 if(BMS_TEMPLATE_USE_REFERENCE_SH367309)

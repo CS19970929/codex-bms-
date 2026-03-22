@@ -1,65 +1,278 @@
 #include "bms_board_stm32f0_stdperiph.h"
+#include "bms_board.h"
 
 /*
- * Project-oriented STM32F0xx_StdPeriph_Driver skeleton.
- * This file is still generic enough to stay in the template,
- * but structured close to a real project implementation.
+ * Project-oriented STM32F0xx_StdPeriph_Driver board port.
+ *
+ * Default build stays host-friendly.
+ * When integrating on the real target, enable BMS_USE_STM32F0_STDPERIPH in the
+ * project build and adjust the pin/clock macros below to the real schematic.
  */
 
 static volatile uint32_t g_project_tick_ms;
+static uint32_t g_project_sysclk_hz = 8000000UL;
 
-void BmsBoard_StdPeriph_InitClock(void)
+#if defined(BMS_USE_STM32F0_STDPERIPH)
+
+#include "stm32f0xx.h"
+#include "system_stm32f0xx.h"
+#include "stm32f0xx_rcc.h"
+#include "stm32f0xx_gpio.h"
+#include "stm32f0xx_usart.h"
+#include "stm32f0xx_iwdg.h"
+#include "stm32f0xx_misc.h"
+
+#ifndef BMS_BOARD_SYSCLK_HZ
+#define BMS_BOARD_SYSCLK_HZ 8000000UL
+#endif
+
+#ifndef BMS_BOARD_RS485_BAUDRATE
+#define BMS_BOARD_RS485_BAUDRATE 9600UL
+#endif
+
+#ifndef BMS_BOARD_RS485_USART
+#define BMS_BOARD_RS485_USART USART1
+#define BMS_BOARD_RS485_USART_IRQn USART1_IRQn
+#define BMS_BOARD_RS485_USART_APB_CLOCK RCC_APB2Periph_USART1
+#define BMS_BOARD_RS485_USART_APB_CLOCK_CMD RCC_APB2PeriphClockCmd
+#endif
+
+#ifndef BMS_BOARD_RS485_TX_PORT
+#define BMS_BOARD_RS485_TX_PORT GPIOA
+#define BMS_BOARD_RS485_TX_PIN GPIO_Pin_9
+#define BMS_BOARD_RS485_TX_PIN_SOURCE GPIO_PinSource9
+#define BMS_BOARD_RS485_TX_AF GPIO_AF_1
+#endif
+
+#ifndef BMS_BOARD_RS485_RX_PORT
+#define BMS_BOARD_RS485_RX_PORT GPIOA
+#define BMS_BOARD_RS485_RX_PIN GPIO_Pin_10
+#define BMS_BOARD_RS485_RX_PIN_SOURCE GPIO_PinSource10
+#define BMS_BOARD_RS485_RX_AF GPIO_AF_1
+#endif
+
+#ifndef BMS_BOARD_RS485_DE_PORT
+#define BMS_BOARD_RS485_DE_PORT GPIOB
+#define BMS_BOARD_RS485_DE_PIN GPIO_Pin_1
+#endif
+
+#ifndef BMS_BOARD_AFE_WAKE_PORT
+#define BMS_BOARD_AFE_WAKE_PORT GPIOB
+#define BMS_BOARD_AFE_WAKE_PIN GPIO_Pin_0
+#endif
+
+#ifndef BMS_BOARD_IWDG_PRESCALER
+#define BMS_BOARD_IWDG_PRESCALER IWDG_Prescaler_32
+#endif
+
+#ifndef BMS_BOARD_IWDG_RELOAD
+#define BMS_BOARD_IWDG_RELOAD 1250U
+#endif
+
+#define BMS_BOARD_UART_RX_BUF_SIZE 128U
+
+static volatile uint8_t g_uart_rx_buf[BMS_BOARD_UART_RX_BUF_SIZE];
+static volatile uint16_t g_uart_rx_wr;
+static volatile uint16_t g_uart_rx_rd;
+
+static void BmsBoard_EnableGpioClock(GPIO_TypeDef *port)
 {
-    /*
-     * Real project work:
-     * - RCC_DeInit()
-     * - enable HSI / HSE
-     * - configure PLL
-     * - switch SYSCLK
-     * - update SystemCoreClock
-     */
+    if (port == GPIOA)
+    {
+        RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOA, ENABLE);
+    }
+    else if (port == GPIOB)
+    {
+        RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOB, ENABLE);
+    }
+    else if (port == GPIOC)
+    {
+        RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOC, ENABLE);
+    }
+    else if (port == GPIOD)
+    {
+        RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOD, ENABLE);
+    }
+    else if (port == GPIOF)
+    {
+        RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOF, ENABLE);
+    }
+}
+
+static void BmsBoard_InitOutputPin(GPIO_TypeDef *port, uint16_t pin, BitAction default_level)
+{
+    GPIO_InitTypeDef gpio_init;
+
+    BmsBoard_EnableGpioClock(port);
+    GPIO_StructInit(&gpio_init);
+    gpio_init.GPIO_Pin = pin;
+    gpio_init.GPIO_Mode = GPIO_Mode_OUT;
+    gpio_init.GPIO_OType = GPIO_OType_PP;
+    gpio_init.GPIO_PuPd = GPIO_PuPd_NOPULL;
+    gpio_init.GPIO_Speed = GPIO_Speed_Level_1;
+    GPIO_Init(port, &gpio_init);
+    GPIO_WriteBit(port, pin, default_level);
+}
+
+static void BmsBoard_UartPushRx(uint8_t byte)
+{
+    uint16_t next = (uint16_t)((g_uart_rx_wr + 1U) % BMS_BOARD_UART_RX_BUF_SIZE);
+
+    if (next != g_uart_rx_rd)
+    {
+        g_uart_rx_buf[g_uart_rx_wr] = byte;
+        g_uart_rx_wr = next;
+    }
 }
 
 void BmsBoard_StdPeriph_InitTick(uint32_t sysclk_hz)
 {
-    (void)sysclk_hz;
-    /*
-     * Real project work:
-     * - SysTick_Config(sysclk_hz / 1000U)
-     */
+    g_project_sysclk_hz = (sysclk_hz != 0U) ? sysclk_hz : BMS_BOARD_SYSCLK_HZ;
+    SysTick_Config(g_project_sysclk_hz / 1000U);
 }
 
 void BmsBoard_StdPeriph_InitGpio(void)
 {
-    /*
-     * Real project work:
-     * - enable GPIOA/B/C/F clocks
-     * - configure RS485 DE/RE
-     * - configure AFE control pins
-     * - configure detect pins
-     */
+    BmsBoard_InitOutputPin(BMS_BOARD_RS485_DE_PORT, BMS_BOARD_RS485_DE_PIN, Bit_RESET);
+    BmsBoard_InitOutputPin(BMS_BOARD_AFE_WAKE_PORT, BMS_BOARD_AFE_WAKE_PIN, Bit_SET);
 }
 
 void BmsBoard_StdPeriph_InitRs485Uart(void)
 {
-    /*
-     * Real project work:
-     * - enable USART clock
-     * - AF pinmux
-     * - baudrate / parity / stop bits
-     * - RX IRQ
-     */
+    GPIO_InitTypeDef gpio_init;
+    USART_InitTypeDef usart_init;
+    NVIC_InitTypeDef nvic_init;
+
+    BmsBoard_EnableGpioClock(BMS_BOARD_RS485_TX_PORT);
+    BmsBoard_EnableGpioClock(BMS_BOARD_RS485_RX_PORT);
+    BMS_BOARD_RS485_USART_APB_CLOCK_CMD(BMS_BOARD_RS485_USART_APB_CLOCK, ENABLE);
+
+    GPIO_StructInit(&gpio_init);
+    gpio_init.GPIO_Pin = BMS_BOARD_RS485_TX_PIN;
+    gpio_init.GPIO_Mode = GPIO_Mode_AF;
+    gpio_init.GPIO_OType = GPIO_OType_PP;
+    gpio_init.GPIO_PuPd = GPIO_PuPd_UP;
+    gpio_init.GPIO_Speed = GPIO_Speed_Level_2;
+    GPIO_Init(BMS_BOARD_RS485_TX_PORT, &gpio_init);
+
+    gpio_init.GPIO_Pin = BMS_BOARD_RS485_RX_PIN;
+    GPIO_Init(BMS_BOARD_RS485_RX_PORT, &gpio_init);
+
+    GPIO_PinAFConfig(BMS_BOARD_RS485_TX_PORT, BMS_BOARD_RS485_TX_PIN_SOURCE, BMS_BOARD_RS485_TX_AF);
+    GPIO_PinAFConfig(BMS_BOARD_RS485_RX_PORT, BMS_BOARD_RS485_RX_PIN_SOURCE, BMS_BOARD_RS485_RX_AF);
+
+    USART_StructInit(&usart_init);
+    usart_init.USART_BaudRate = BMS_BOARD_RS485_BAUDRATE;
+    usart_init.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;
+    usart_init.USART_WordLength = USART_WordLength_8b;
+    usart_init.USART_StopBits = USART_StopBits_1;
+    usart_init.USART_Parity = USART_Parity_No;
+    usart_init.USART_HardwareFlowControl = USART_HardwareFlowControl_None;
+    USART_Init(BMS_BOARD_RS485_USART, &usart_init);
+
+    USART_ITConfig(BMS_BOARD_RS485_USART, USART_IT_RXNE, ENABLE);
+    USART_Cmd(BMS_BOARD_RS485_USART, ENABLE);
+
+    nvic_init.NVIC_IRQChannel = BMS_BOARD_RS485_USART_IRQn;
+    nvic_init.NVIC_IRQChannelPriority = 1U;
+    nvic_init.NVIC_IRQChannelCmd = ENABLE;
+    NVIC_Init(&nvic_init);
 }
 
 void BmsBoard_StdPeriph_InitWatchdog(void)
 {
-    /*
-     * Real project work:
-     * - IWDG_WriteAccessCmd(...)
-     * - IWDG_SetPrescaler(...)
-     * - IWDG_SetReload(...)
-     * - IWDG_Enable()
-     */
+    IWDG_WriteAccessCmd(IWDG_WriteAccess_Enable);
+    IWDG_SetPrescaler(BMS_BOARD_IWDG_PRESCALER);
+    IWDG_SetReload(BMS_BOARD_IWDG_RELOAD);
+    IWDG_ReloadCounter();
+    IWDG_Enable();
+}
+
+uint32_t BmsBoard_StdPeriph_GetMsTick(void)
+{
+    return g_project_tick_ms;
+}
+
+void BmsBoard_StdPeriph_FeedWatchdog(void)
+{
+    IWDG_ReloadCounter();
+}
+
+void BmsBoard_StdPeriph_CommPoll(void)
+{
+    /* Keep protocol parsing outside BSP; this hook is for future SCI frame pump. */
+}
+
+void BmsBoard_StdPeriph_InitClock(void)
+{
+    SystemInit();
+    SystemCoreClockUpdate();
+    g_project_sysclk_hz = (SystemCoreClock != 0U) ? SystemCoreClock : BMS_BOARD_SYSCLK_HZ;
+}
+
+void BmsBoard_InitMcu(void)
+{
+    BmsBoard_StdPeriph_InitClock();
+    BmsBoard_StdPeriph_InitTick(g_project_sysclk_hz);
+}
+
+void BmsBoard_InitPeripherals(void)
+{
+    BmsBoard_StdPeriph_InitGpio();
+    BmsBoard_StdPeriph_InitRs485Uart();
+    BmsBoard_StdPeriph_InitWatchdog();
+}
+
+uint32_t BmsBoard_GetMsTick(void)
+{
+    return BmsBoard_StdPeriph_GetMsTick();
+}
+
+void BmsBoard_FeedWatchdog(void)
+{
+    BmsBoard_StdPeriph_FeedWatchdog();
+}
+
+void BmsComm_Poll(void)
+{
+    BmsBoard_StdPeriph_CommPoll();
+}
+
+void SysTick_Handler(void)
+{
+    g_project_tick_ms++;
+}
+
+void USART1_IRQHandler(void)
+{
+    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET)
+    {
+        BmsBoard_UartPushRx((uint8_t)USART_ReceiveData(USART1));
+        USART_ClearITPendingBit(USART1, USART_IT_RXNE);
+    }
+}
+
+#else
+
+void BmsBoard_StdPeriph_InitClock(void)
+{
+}
+
+void BmsBoard_StdPeriph_InitTick(uint32_t sysclk_hz)
+{
+    g_project_sysclk_hz = sysclk_hz;
+}
+
+void BmsBoard_StdPeriph_InitGpio(void)
+{
+}
+
+void BmsBoard_StdPeriph_InitRs485Uart(void)
+{
+}
+
+void BmsBoard_StdPeriph_InitWatchdog(void)
+{
 }
 
 uint32_t BmsBoard_StdPeriph_GetMsTick(void)
@@ -75,7 +288,27 @@ void BmsBoard_StdPeriph_CommPoll(void)
 {
 }
 
-void SysTick_Handler(void)
+void BmsBoard_InitMcu(void)
 {
-    g_project_tick_ms++;
 }
+
+void BmsBoard_InitPeripherals(void)
+{
+}
+
+uint32_t BmsBoard_GetMsTick(void)
+{
+    static uint32_t s_tick_ms;
+    s_tick_ms += 1U;
+    return s_tick_ms;
+}
+
+void BmsBoard_FeedWatchdog(void)
+{
+}
+
+void BmsComm_Poll(void)
+{
+}
+
+#endif
