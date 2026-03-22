@@ -29,5 +29,7 @@ bool BmsProtocolSci_ReadWithConfig(const BmsContext *ctx, const BmsConfig *cfg, 
 bool BmsProtocolSci_Write(BmsContext *ctx, BmsConfig *cfg, const BmsSciWriteRequest *req);
 BmsSciAccess BmsProtocolSci_GetAccess(uint16_t start_addr);
 bool BmsProtocolSci_IsControlCommand(uint16_t addr);
+bool BmsProtocolSci_IsReadableRange(uint16_t start_addr, uint16_t reg_count);
+bool BmsProtocolSci_IsWritableRange(uint16_t start_addr, uint16_t reg_count);
 
 #endif

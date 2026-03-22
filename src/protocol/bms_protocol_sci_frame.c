@@ -113,6 +113,38 @@ static bool BmsProtocolSciFrame_BuildException(uint8_t slave_addr,
     return true;
 }
 
+static uint8_t BmsProtocolSciFrame_ClassifyReadError(uint16_t start_addr, uint16_t reg_count)
+{
+    if (!BmsProtocolSci_IsReadableRange(start_addr, reg_count))
+    {
+        return BMS_SCI_FRAME_ERROR_ADDR_INVALID;
+    }
+
+    if (BmsProtocolSci_GetAccess(start_addr) == BMS_SCI_ACCESS_NONE)
+    {
+        return BMS_SCI_FRAME_ERROR_ADDR_INVALID;
+    }
+
+    return BMS_SCI_FRAME_ERROR_NULL;
+}
+
+static uint8_t BmsProtocolSciFrame_ClassifyWriteError(uint16_t start_addr, uint16_t reg_count)
+{
+    const BmsSciAccess access = BmsProtocolSci_GetAccess(start_addr);
+
+    if (!BmsProtocolSci_IsWritableRange(start_addr, reg_count))
+    {
+        return (access == BMS_SCI_ACCESS_RO) ? BMS_SCI_FRAME_ERROR_NO_PERMISSION : BMS_SCI_FRAME_ERROR_ADDR_INVALID;
+    }
+
+    if (access != BMS_SCI_ACCESS_RW)
+    {
+        return BMS_SCI_FRAME_ERROR_NO_PERMISSION;
+    }
+
+    return BMS_SCI_FRAME_ERROR_NULL;
+}
+
 static bool BmsProtocolSciFrame_BuildReadResponse(uint8_t slave_addr,
                                                   uint16_t reg_count,
                                                   const uint16_t *payload,
@@ -190,6 +222,15 @@ static bool BmsProtocolSciFrame_Handle(BmsContext *ctx,
     {
         BmsSciReadRequest req;
         reg_count = (uint16_t)(((uint16_t)frame[4] << 8) | frame[5]);
+        if ((reg_count == 0U) || (reg_count > BMS_SCI_FRAME_MAX_REG_COUNT))
+        {
+            return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
+                                                      BMS_SCI_FRAME_CMD_READ,
+                                                      BMS_SCI_FRAME_ERROR_DATA_INVALID,
+                                                      response,
+                                                      response_capacity,
+                                                      response_len);
+        }
 
         req.start_addr = start_addr;
         req.reg_count = reg_count;
@@ -197,9 +238,10 @@ static bool BmsProtocolSciFrame_Handle(BmsContext *ctx,
 
         if (!BmsProtocolSci_ReadWithConfig(ctx, cfg, &req))
         {
+            const uint8_t error = BmsProtocolSciFrame_ClassifyReadError(start_addr, reg_count);
             return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
                                                       BMS_SCI_FRAME_CMD_READ,
-                                                      BMS_SCI_FRAME_ERROR_NO_PERMISSION,
+                                                      error,
                                                       response,
                                                       response_capacity,
                                                       response_len);
@@ -225,9 +267,10 @@ static bool BmsProtocolSciFrame_Handle(BmsContext *ctx,
 
         if (!BmsProtocolSci_Write(ctx, cfg, &req))
         {
+            const uint8_t error = BmsProtocolSciFrame_ClassifyWriteError(start_addr, reg_count);
             return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
                                                       BMS_SCI_FRAME_CMD_WRITE_SINGLE,
-                                                      BMS_SCI_FRAME_ERROR_NO_PERMISSION,
+                                                      error,
                                                       response,
                                                       response_capacity,
                                                       response_len);
@@ -269,9 +312,10 @@ static bool BmsProtocolSciFrame_Handle(BmsContext *ctx,
 
         if (!BmsProtocolSci_Write(ctx, cfg, &req))
         {
+            const uint8_t error = BmsProtocolSciFrame_ClassifyWriteError(start_addr, reg_count);
             return BmsProtocolSciFrame_BuildException(BMS_SCI_FRAME_SLAVE_ADDR,
                                                       BMS_SCI_FRAME_CMD_WRITE_MULTI,
-                                                      BMS_SCI_FRAME_ERROR_NO_PERMISSION,
+                                                      error,
                                                       response,
                                                       response_capacity,
                                                       response_len);

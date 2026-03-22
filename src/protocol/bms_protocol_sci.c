@@ -381,6 +381,111 @@ bool BmsProtocolSci_IsControlCommand(uint16_t addr)
            (addr == BMS_SCI_FLASH_CONNECT);
 }
 
+static bool BmsProtocolSci_IsIdentityRange(uint16_t start_addr, uint16_t reg_count)
+{
+    uint16_t last_addr;
+
+    if (reg_count == 0U)
+    {
+        return false;
+    }
+
+    last_addr = (uint16_t)(start_addr + reg_count - 1U);
+    if ((start_addr >= BMS_SCI_ADDR_SN_SERIAL_NUM) && (start_addr <= BMS_SCI_ADDR_SN_SOFTWARE_VER))
+    {
+        return last_addr == start_addr;
+    }
+
+    return false;
+}
+
+bool BmsProtocolSci_IsReadableRange(uint16_t start_addr, uint16_t reg_count)
+{
+    uint16_t last_addr;
+
+    if (reg_count == 0U)
+    {
+        return false;
+    }
+
+    last_addr = (uint16_t)(start_addr + reg_count - 1U);
+
+    if (BmsSciMap_IsLcdPage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_RO_LCD + BMS_SCI_PAGE_LCD_WORDS);
+    }
+    if (BmsSciMap_IsFaRtcPage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_RO_FA_RTC + BMS_SCI_PAGE_FA_RTC_WORDS);
+    }
+    if (BmsSciMap_IsSnPage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_SN_READ + BMS_SCI_PAGE_SN_WORDS);
+    }
+    if (BmsSciMap_IsEventPage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_EVENT_RECORD + BMS_SCI_PAGE_EVENT_WORDS);
+    }
+    if (BmsSciMap_IsRuntimePage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_RO_START0 + BMS_SCI_PAGE_RUNTIME_WORDS);
+    }
+    if (BmsSciMap_IsCellPage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_RO_START1 + BMS_SCI_PAGE_CELL_WORDS);
+    }
+    if (BmsSciMap_IsTempPage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_RO_START2 + BMS_SCI_PAGE_TEMP_WORDS);
+    }
+    if (BmsSciMap_IsCalibPage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_RW_CALIB + BMS_SCI_PAGE_CALIB_WORDS);
+    }
+    if (BmsSciMap_IsProtectPage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_RW_PROTECT + BMS_PARAM_PROTECT_WORDS);
+    }
+    if (BmsSciMap_IsOtherPage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_RW_OTHER + BMS_PARAM_OTHER_WORDS);
+    }
+    if (BmsSciMap_IsCanAddPage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_RW_OTHER_CANADD + BMS_SCI_PAGE_CANADD_WORDS);
+    }
+
+    return BmsProtocolSci_IsIdentityRange(start_addr, reg_count);
+}
+
+bool BmsProtocolSci_IsWritableRange(uint16_t start_addr, uint16_t reg_count)
+{
+    uint16_t last_addr;
+
+    if (reg_count == 0U)
+    {
+        return false;
+    }
+
+    if (BmsProtocolSci_IsControlCommand(start_addr))
+    {
+        return reg_count == 1U;
+    }
+
+    last_addr = (uint16_t)(start_addr + reg_count - 1U);
+
+    if (BmsSciMap_IsProtectPage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_RW_PROTECT + BMS_PARAM_PROTECT_WORDS);
+    }
+    if (BmsSciMap_IsOtherPage(start_addr))
+    {
+        return last_addr < (uint16_t)(BMS_SCI_ADDR_RW_OTHER + BMS_PARAM_OTHER_WORDS);
+    }
+
+    return false;
+}
+
 bool BmsProtocolSci_Read(const BmsContext *ctx, const BmsSciReadRequest *req)
 {
     return BmsProtocolSci_ReadWithConfig(ctx, 0, req);

@@ -477,6 +477,7 @@ static void Test_SciShouldHandleControlCommands(void)
     value = 75U;
     req.start_addr = 0x1005U;
     assert(BmsProtocolSci_Write(&ctx, &cfg, &req));
+    assert(ctx.estimator.soc_permille == 75U);
 
     value = 0U;
     req.start_addr = 0x1007U;
@@ -531,8 +532,8 @@ static void Test_CommShouldDispatchSciFrames(void)
     write_frame[1] = BMS_SCI_FRAME_CMD_WRITE_SINGLE;
     write_frame[2] = 0x10U;
     write_frame[3] = 0x05U;
-    write_frame[4] = 0x01U;
-    write_frame[5] = 0xF4U;
+    write_frame[4] = 0x02U;
+    write_frame[5] = 0x58U;
     crc = Test_CommCrc16Rtu(write_frame, 6U);
     write_frame[6] = (uint8_t)(crc & 0x00FFU);
     write_frame[7] = (uint8_t)(crc >> 8);
@@ -542,7 +543,76 @@ static void Test_CommShouldDispatchSciFrames(void)
     assert(g_test_tx_len == 8U);
     assert(g_test_tx_stream[0] == BMS_SCI_FRAME_SLAVE_ADDR);
     assert(g_test_tx_stream[1] == BMS_SCI_FRAME_CMD_WRITE_SINGLE);
-    assert(ctx.estimator.soc_permille == 600U);
+    assert(g_test_tx_stream[2] == 0x10U);
+    assert(g_test_tx_stream[3] == 0x05U);
+    assert(g_test_tx_stream[4] == 0x02U);
+    assert(g_test_tx_stream[5] == 0x58U);
+}
+
+static void Test_CommShouldReportSciExceptions(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    uint8_t frame[8];
+    uint16_t crc;
+
+    memset(&ctx, 0, sizeof(ctx));
+    BmsComm_Init(&ctx, &cfg);
+
+    frame[0] = BMS_SCI_FRAME_SLAVE_ADDR;
+    frame[1] = BMS_SCI_FRAME_CMD_READ;
+    frame[2] = 0x12U;
+    frame[3] = 0x34U;
+    frame[4] = 0x00U;
+    frame[5] = 0x01U;
+    crc = Test_CommCrc16Rtu(frame, 6U);
+    frame[6] = (uint8_t)(crc & 0x00FFU);
+    frame[7] = (uint8_t)(crc >> 8);
+    Test_CommLoadRx(frame, 8U);
+    BmsComm_Poll();
+    assert(g_test_tx_len == 5U);
+    assert(g_test_tx_stream[1] == (uint8_t)(BMS_SCI_FRAME_CMD_READ | 0x80U));
+    assert(g_test_tx_stream[2] == BMS_SCI_FRAME_ERROR_ADDR_INVALID);
+
+    frame[0] = BMS_SCI_FRAME_SLAVE_ADDR;
+    frame[1] = BMS_SCI_FRAME_CMD_WRITE_SINGLE;
+    frame[2] = 0xD0U;
+    frame[3] = 0x00U;
+    frame[4] = 0x00U;
+    frame[5] = 0x01U;
+    crc = Test_CommCrc16Rtu(frame, 6U);
+    frame[6] = (uint8_t)(crc & 0x00FFU);
+    frame[7] = (uint8_t)(crc >> 8);
+    Test_CommLoadRx(frame, 8U);
+    BmsComm_Poll();
+    assert(g_test_tx_len == 5U);
+    assert(g_test_tx_stream[1] == (uint8_t)(BMS_SCI_FRAME_CMD_WRITE_SINGLE | 0x80U));
+    assert(g_test_tx_stream[2] == BMS_SCI_FRAME_ERROR_NO_PERMISSION);
+}
+
+static void Test_CommShouldHandleSciBroadcastWriteWithoutResponse(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    uint8_t frame[8];
+    uint16_t crc;
+
+    memset(&ctx, 0, sizeof(ctx));
+    BmsComm_Init(&ctx, &cfg);
+
+    frame[0] = BMS_SCI_FRAME_BROADCAST_ADDR;
+    frame[1] = BMS_SCI_FRAME_CMD_WRITE_SINGLE;
+    frame[2] = 0x10U;
+    frame[3] = 0x05U;
+    frame[4] = 0x02U;
+    frame[5] = 0x58U;
+    crc = Test_CommCrc16Rtu(frame, 6U);
+    frame[6] = (uint8_t)(crc & 0x00FFU);
+    frame[7] = (uint8_t)(crc >> 8);
+
+    Test_CommLoadRx(frame, sizeof(frame));
+    BmsComm_Poll();
+    assert(g_test_tx_len == 0U);
 }
 
 static void Test_CommShouldDispatchCustomerFrames(void)
@@ -603,6 +673,8 @@ int main(void)
     Test_SciShouldReadIdentityBlocks();
     Test_SciShouldHandleControlCommands();
     Test_CommShouldDispatchSciFrames();
+    Test_CommShouldReportSciExceptions();
+    Test_CommShouldHandleSciBroadcastWriteWithoutResponse();
     Test_CommShouldDispatchCustomerFrames();
     return 0;
 }
