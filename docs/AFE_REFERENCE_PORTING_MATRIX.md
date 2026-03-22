@@ -81,14 +81,33 @@
 
 ## 5. `SH367305`
 
-当前状态：
+模板参考文件：
 
-- 已有统一桥接接口和模板端口
-- 还缺可直接照抄的参考工程绑定文件
+- [bms_sh367305_bridge_reference.c](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/project_port/bms_sh367305_bridge_reference.c)
 
-建议：
+参考工程来源：
 
-- 下一步优先从你给的 `ch573-bms-master` 中把 `sh367305` 的寄存器读写、balance、MOS 控制抽成桥接参考文件
+- `ch573-bms-master`
+
+已固定的关键接口：
+
+- `AFE_Init`
+- `AFE_Process`
+- `Sh_SetRunMode`
+- `Sh_OpenChgMos`
+- `Sh_ShutDChgMos`
+- `Sh_OpenDsgMos`
+- `Sh_ShutDDsgMos`
+- `Sh_SetBalance`
+- `Sh_DisableBalance`
+- `Sh_ClrFlag`
+- 全局数据：
+  - `afeInfo`
+
+当前结论：
+
+- 已经足够作为 `SH367305` 模板桥接参考
+- 这份桥接优先复用参考工程现有 `AFE_Process + afeInfo` 聚合链，而不是直接把寄存器级逻辑重新搬进模板
 
 ## 6. 当前模板的实际价值
 
@@ -97,4 +116,4 @@
 - `SH367309` 有当前工作区真实桥接
 - `SH3673520` 有官方例程参考桥接
 - `bq76940` 有 `HAL/RTOS` 工程参考桥接
-- `SH367305` 还差最后一份参考桥接文件
+- `SH367305` 有 `ch573-bms-master` 参考桥接
