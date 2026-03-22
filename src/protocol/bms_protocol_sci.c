@@ -285,22 +285,22 @@ static bool BmsProtocolSci_ReadCalibPage(const BmsConfig *cfg, const BmsSciReadR
     }
 
     /* Use a few meaningful template defaults in the head area. */
-    page[0] = 1000U;
-    page[1] = 0U;
-    page[2] = 1000U;
-    page[3] = 0U;
-    page[4] = 1000U;
-    page[5] = 0U;
-    page[6] = 1000U;
-    page[7] = 0U;
-    page[8] = 1000U;
-    page[9] = 0U;
-    page[10] = 1000U;
-    page[11] = 0U;
-    page[12] = 1000U;
-    page[13] = 0U;
-    page[14] = (uint16_t)((cfg->current_deadband_ma > 0U) ? cfg->current_deadband_ma : 1000U);
-    page[15] = 0U;
+    page[BMS_SCI_CALIB_VC1_K] = 1000U;
+    page[BMS_SCI_CALIB_VC1_B] = 0U;
+    page[BMS_SCI_CALIB_VC2_K] = 1000U;
+    page[BMS_SCI_CALIB_VC2_B] = 0U;
+    page[BMS_SCI_CALIB_VC3_K] = 1000U;
+    page[BMS_SCI_CALIB_VC3_B] = 0U;
+    page[BMS_SCI_CALIB_VC4_K] = 1000U;
+    page[BMS_SCI_CALIB_VC4_B] = 0U;
+    page[BMS_SCI_CALIB_AFE1_K] = 1000U;
+    page[BMS_SCI_CALIB_AFE1_B] = 0U;
+    page[BMS_SCI_CALIB_VBUS_K] = 1000U;
+    page[BMS_SCI_CALIB_VBUS_B] = 0U;
+    page[BMS_SCI_CALIB_ICHG_K] = 1000U;
+    page[BMS_SCI_CALIB_ICHG_B] = 0U;
+    page[BMS_SCI_CALIB_IDSG_K] = (uint16_t)((cfg->current_deadband_ma > 0U) ? cfg->current_deadband_ma : 1000U);
+    page[BMS_SCI_CALIB_IDSG_B] = 0U;
 
     for (i = 0U; i < req->reg_count; ++i)
     {
@@ -347,22 +347,22 @@ static bool BmsProtocolSci_ReadCanAddPage(const BmsConfig *cfg, const BmsSciRead
     }
 
     memset(page, 0, sizeof(page));
-    page[0] = page_cfg->balance_start_mv;
-    page[1] = page_cfg->balance_delta_mv;
-    page[2] = page_cfg->balance_max_on_s;
-    page[3] = page_cfg->balance_min_off_s;
-    page[4] = (uint16_t)(page_cfg->balance_max_on_s / 2U);
-    page[5] = (uint16_t)(page_cfg->balance_max_on_s / 2U);
-    page[6] = page_cfg->fault_trip_delay_ms;
-    page[7] = page_cfg->fault_release_delay_ms;
-    page[8] = (uint16_t)(page_cfg->current_deadband_ma / 10U);
-    page[9] = (uint16_t)(page_cfg->sleep_current_th_ma / 10U);
-    page[10] = 0U;
-    page[11] = 0U;
-    page[12] = page_cfg->sleep_entry_delay_s;
-    page[13] = page_cfg->idle_entry_delay_s;
-    page[14] = (uint16_t)(page_cfg->nominal_capacity_mah / 1000U);
-    page[15] = (uint16_t)(page_cfg->design_capacity_mah / 1000U);
+    page[BMS_SCI_CANADD_BALANCE_OV] = page_cfg->balance_start_mv;
+    page[BMS_SCI_CANADD_BALANCE_OW] = page_cfg->balance_delta_mv;
+    page[BMS_SCI_CANADD_BALANCE_CW1] = page_cfg->balance_max_on_s;
+    page[BMS_SCI_CANADD_BALANCE_CW2] = page_cfg->balance_min_off_s;
+    page[BMS_SCI_CANADD_OPENTIME_ODD] = (uint16_t)(page_cfg->balance_max_on_s / 2U);
+    page[BMS_SCI_CANADD_OPENTIME_EVEN] = (uint16_t)(page_cfg->balance_max_on_s / 2U);
+    page[BMS_SCI_CANADD_OPENTIME_MOS] = page_cfg->fault_trip_delay_ms;
+    page[BMS_SCI_CANADD_OPENTIME_RES] = page_cfg->fault_release_delay_ms;
+    page[BMS_SCI_CANADD_CS_CUR_CHGMAX] = (uint16_t)(page_cfg->current_deadband_ma / 10U);
+    page[BMS_SCI_CANADD_CS_CUR_DSGMAX] = (uint16_t)(page_cfg->sleep_current_th_ma / 10U);
+    page[BMS_SCI_CANADD_CBC_CUR_CHG] = 0U;
+    page[BMS_SCI_CANADD_CBC_CUR_DSG] = 0U;
+    page[BMS_SCI_CANADD_SLEEP_V_NORMAL] = page_cfg->sleep_entry_delay_s;
+    page[BMS_SCI_CANADD_SLEEP_TIME_NORMAL] = page_cfg->idle_entry_delay_s;
+    page[BMS_SCI_CANADD_SOC_AH] = (uint16_t)(page_cfg->nominal_capacity_mah / 1000U);
+    page[BMS_SCI_CANADD_SOC_CYCLE_TIME] = (uint16_t)(page_cfg->design_capacity_mah / 1000U);
 
     for (i = 0U; i < req->reg_count; ++i)
     {
