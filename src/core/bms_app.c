@@ -17,10 +17,50 @@ static BmsContext g_bms_ctx;
 static BmsConfig g_bms_cfg = BMS_DEFAULT_CONFIG;
 static uint8_t g_bms_save_divider;
 static BmsPowerState g_bms_applied_power_state = BMS_POWER_ACTIVE;
+static uint32_t g_bms_sleep_poll_deadline_ms;
+static uint32_t g_bms_sleep_awake_until_ms;
+
+enum
+{
+    BMS_SLEEP_POLL_INTERVAL_MS = 5000U,
+    BMS_SLEEP_WAKE_WINDOW_MS = 1500U
+};
+
+static bool BmsApp_IsTimeDue(uint32_t now_ms, uint32_t deadline_ms)
+{
+    return ((int32_t)(now_ms - deadline_ms) >= 0);
+}
+
+static void BmsApp_ScheduleNextSleepPoll(uint32_t now_ms)
+{
+    g_bms_sleep_poll_deadline_ms = now_ms + BMS_SLEEP_POLL_INTERVAL_MS;
+}
+
+static void BmsApp_OpenSleepWakeWindow(uint32_t now_ms)
+{
+    g_bms_sleep_awake_until_ms = now_ms + BMS_SLEEP_WAKE_WINDOW_MS;
+}
+
+static bool BmsApp_ShouldRunSleepService(uint32_t now_ms)
+{
+    if (g_bms_ctx.power_state != BMS_POWER_SLEEP)
+    {
+        return true;
+    }
+
+    if (g_bms_ctx.comm_active)
+    {
+        return true;
+    }
+
+    return BmsApp_IsTimeDue(now_ms, g_bms_sleep_poll_deadline_ms) ||
+           !BmsApp_IsTimeDue(now_ms, g_bms_sleep_awake_until_ms);
+}
 
 static void BmsApp_ApplyPowerState(void)
 {
     const bool state_changed = (g_bms_applied_power_state != g_bms_ctx.power_state);
+    const uint32_t now_ms = BmsBoard_GetMsTick();
 
     if (state_changed)
     {
@@ -31,6 +71,12 @@ static void BmsApp_ApplyPowerState(void)
         else
         {
             BmsBoard_PreparePowerState(g_bms_ctx.power_state);
+        }
+
+        if (g_bms_ctx.power_state == BMS_POWER_SLEEP)
+        {
+            BmsApp_ScheduleNextSleepPoll(now_ms);
+            g_bms_sleep_awake_until_ms = now_ms;
         }
     }
 
@@ -103,6 +149,8 @@ void BmsApp_Init(BmsAfeType afe_type)
     g_bms_ctx.estimator.learned_capacity_mah = g_bms_cfg.nominal_capacity_mah;
     g_bms_ctx.estimator.coulomb_mah_x100 = (uint32_t)g_bms_cfg.nominal_capacity_mah * 50U;
     g_bms_applied_power_state = BMS_POWER_ACTIVE;
+    g_bms_sleep_poll_deadline_ms = 0U;
+    g_bms_sleep_awake_until_ms = 0U;
 
     BmsEventLog_Init();
     (void)BmsNvram_Load(&g_bms_cfg, &g_bms_ctx.estimator);
@@ -116,13 +164,27 @@ void BmsApp_Init(BmsAfeType afe_type)
 void BmsApp_Task10ms(void)
 {
     BmsBoardCommStatus comm_status;
+    const uint32_t now_ms = BmsBoard_GetMsTick();
 
     BmsBoard_CommGetStatus(&comm_status);
     g_bms_ctx.comm_active = comm_status.tx_busy || comm_status.wake_event || (comm_status.rx_pending_bytes != 0U);
+
+    if (g_bms_ctx.comm_active)
+    {
+        BmsApp_OpenSleepWakeWindow(now_ms);
+    }
 }
 
 void BmsApp_Task100ms(void)
 {
+    const uint32_t now_ms = BmsBoard_GetMsTick();
+
+    if (!BmsApp_ShouldRunSleepService(now_ms))
+    {
+        BmsApp_ApplyPowerState();
+        return;
+    }
+
     memset(&g_bms_ctx.faults, 0, sizeof(g_bms_ctx.faults));
 
     if (!BmsAfe_Sample(&g_bms_ctx.sample, &g_bms_ctx.faults))
@@ -142,6 +204,11 @@ void BmsApp_Task100ms(void)
 
     g_bms_ctx.power_state = BmsPolicyPower_Decide(&g_bms_ctx, &g_bms_cfg);
     g_bms_ctx.actuator.power_state = g_bms_ctx.power_state;
+
+    if (g_bms_ctx.power_state == BMS_POWER_SLEEP)
+    {
+        BmsApp_ScheduleNextSleepPoll(now_ms);
+    }
 
     (void)BmsAfe_SetChargeEnable(g_bms_ctx.actuator.chg_enable);
     (void)BmsAfe_SetDischargeEnable(g_bms_ctx.actuator.dsg_enable);

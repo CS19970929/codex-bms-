@@ -36,6 +36,7 @@
   - AFE `Sleep`
   - MCU `Stop(WFI)`
   - 用于较长时间静置
+  - 当前模板已带“周期轮询”机制，不会在睡眠期持续全速采样
 - `SHIP`
   - AFE `Ship`
   - MCU 板级最深关断占位
@@ -101,7 +102,38 @@
 
 这意味着后续新增客户协议时，不需要单独改低功耗策略；只要协议共用这套串口驱动，低功耗链路天然兼容。
 
-## 6. 当前边界
+## 6. 周期低功耗
+
+模板当前已经实现了 `SLEEP` 下的周期低功耗骨架，位置在：
+
+- [bms_app.c](/Users/cs/Downloads/work/todo/030-309-template/bms-baremetal-template/src/core/bms_app.c)
+
+当前行为：
+
+- 一旦进入 `SLEEP`
+  - 正常情况下不再每 `100ms` 跑完整 `AFE sample -> protection -> run_state`
+  - 主控会直接回 `BmsBoard_EnterLowPower()`
+- 只有两类场景会触发完整服务周期：
+  - 通讯/串口唤醒事件
+  - 周期轮询定时到期
+
+当前模板默认参数是：
+
+- `sleep poll interval = 5000ms`
+- `wake service window = 1500ms`
+
+含义：
+
+- 每约 `5s` 做一次低频轮询采样
+- 一旦被串口唤醒，保留约 `1.5s` 的活跃窗口，避免一帧命令还没处理完又马上回睡
+
+这个实现更接近保护板常见思路：
+
+- `ACTIVE/IDLE` 保响应
+- `SLEEP` 保极低功耗
+- 通过“周期检查 + 异步唤醒”兼顾风险检测和客户体验
+
+## 7. 当前边界
 
 这版已经是工程化骨架，但还不是最终量产版本，主要还差：
 
