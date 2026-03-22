@@ -1,0 +1,15 @@
+build/
+*.uvguix.*
+*.bak
+*.o
+*.obj
+*.axf
+*.elf
+*.hex
+*.map
+*.lst
+*.log
+*.tmp
+*.swp
+.DS_Store
+

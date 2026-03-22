@@ -1,0 +1,35 @@
+# 保护板 BMS 裸机模板
+
+## 说明
+
+这是一个独立模板项目目录，目标是作为后续保护板项目的统一起点。
+
+设计约束：
+
+- MCU 基线：`STM32F0xx_StdPeriph_Driver`
+- 调度模型：裸机协作式调度
+- AFE 架构：可插拔适配层
+- 协议约束：后续接入 `Sci_Upper` 时保留原地址空间不变
+
+## 当前内容
+
+- `docs/`：中文架构文档
+- `src/core/`：通用数据模型、AFE 抽象、策略层、应用层
+- `src/port/sh367309/`：`SH367309` 适配模板
+- `external/`：外部依赖目录说明
+
+## 外部依赖
+
+本模板默认使用你提供的 `STM32F0xx_StdPeriph_Driver`，建议在落地项目时用以下两种方式之一接入：
+
+1. 复制到 `external/STM32F0xx_StdPeriph_Driver/`
+2. 在 IDE / build system 中直接引用你现有的标准库路径
+
+## 建议迁移顺序
+
+1. 先接入 `STM32F0xx_StdPeriph_Driver`
+2. 再补 `bsp_mcu`、`uart/485`、`tick`、`watchdog`
+3. 先用 `SH367309` 验证模板主链路
+4. 再扩 `SH367305 / SH3673520 / bq76940`
+5. 最后把现有 `Sci_Upper` 重构为模板的协议映射层
+

@@ -1,0 +1,120 @@
+#include "bms_app.h"
+#include "bms_afe.h"
+#include "bms_algo.h"
+
+#include <string.h>
+
+static BmsContext g_bms_ctx;
+static BmsConfig g_bms_cfg = BMS_DEFAULT_CONFIG;
+
+static void BmsApp_ApplyPowerState(void)
+{
+    switch (g_bms_ctx.power_state)
+    {
+    case BMS_POWER_ACTIVE:
+        (void)BmsAfe_Wake();
+        break;
+
+    case BMS_POWER_IDLE:
+        (void)BmsAfe_EnterIdle();
+        break;
+
+    case BMS_POWER_SLEEP:
+        g_bms_ctx.actuator.balance_mask = 0U;
+        (void)BmsAfe_SetBalanceMask(0U);
+        (void)BmsAfe_EnterSleep();
+        break;
+
+    case BMS_POWER_SHIP:
+        g_bms_ctx.actuator.balance_mask = 0U;
+        g_bms_ctx.actuator.chg_enable = false;
+        g_bms_ctx.actuator.dsg_enable = false;
+        (void)BmsAfe_SetBalanceMask(0U);
+        (void)BmsAfe_SetChargeEnable(false);
+        (void)BmsAfe_SetDischargeEnable(false);
+        (void)BmsAfe_EnterShip();
+        break;
+
+    default:
+        break;
+    }
+}
+
+void BmsApp_Init(BmsAfeType afe_type)
+{
+    memset(&g_bms_ctx, 0, sizeof(g_bms_ctx));
+
+    g_bms_ctx.afe_type = afe_type;
+    g_bms_ctx.power_state = BMS_POWER_ACTIVE;
+    g_bms_ctx.run_state = BMS_RUN_BOOT;
+    g_bms_ctx.actuator.chg_enable = true;
+    g_bms_ctx.actuator.dsg_enable = true;
+    g_bms_ctx.actuator.power_state = BMS_POWER_ACTIVE;
+    g_bms_ctx.balance_allowed = true;
+    g_bms_ctx.estimator.soc_permille = 500U;
+    g_bms_ctx.estimator.soh_permille = 1000U;
+    g_bms_ctx.estimator.coulomb_mah_x100 = (uint32_t)g_bms_cfg.nominal_capacity_mah * 50U;
+
+    BmsAfe_RegisterBuiltinDrivers();
+    (void)BmsAfe_Select(afe_type);
+    (void)BmsAfe_Init();
+}
+
+void BmsApp_Task10ms(void)
+{
+    g_bms_ctx.comm_active = false;
+}
+
+void BmsApp_Task100ms(void)
+{
+    memset(&g_bms_ctx.faults, 0, sizeof(g_bms_ctx.faults));
+
+    if (!BmsAfe_Sample(&g_bms_ctx.sample, &g_bms_ctx.faults))
+    {
+        g_bms_ctx.sample.valid = false;
+        g_bms_ctx.faults.afe_comm_lost = true;
+    }
+    else
+    {
+        g_bms_ctx.sample.valid = true;
+        BmsAlgo_RefreshDerivedData(&g_bms_ctx.sample);
+    }
+
+    BmsAlgo_EvaluateProtection(&g_bms_ctx, &g_bms_cfg);
+    BmsAlgo_UpdateRunState(&g_bms_ctx);
+
+    g_bms_ctx.power_state = BmsAlgo_DecidePowerState(&g_bms_ctx, &g_bms_cfg);
+    g_bms_ctx.actuator.power_state = g_bms_ctx.power_state;
+
+    (void)BmsAfe_SetChargeEnable(g_bms_ctx.actuator.chg_enable);
+    (void)BmsAfe_SetDischargeEnable(g_bms_ctx.actuator.dsg_enable);
+    BmsApp_ApplyPowerState();
+}
+
+void BmsApp_Task500ms(void)
+{
+    g_bms_ctx.actuator.balance_mask = BmsAlgo_BuildBalanceMask(&g_bms_ctx, &g_bms_cfg);
+    (void)BmsAfe_SetBalanceMask(g_bms_ctx.actuator.balance_mask);
+    BmsAlgo_UpdateSoc(&g_bms_ctx, &g_bms_cfg, 500U);
+}
+
+void BmsApp_Task1s(void)
+{
+    g_bms_ctx.uptime_s++;
+    BmsAlgo_UpdateSoh(&g_bms_ctx, &g_bms_cfg);
+}
+
+const BmsContext *BmsApp_GetContext(void)
+{
+    return &g_bms_ctx;
+}
+
+const BmsConfig *BmsApp_GetConfig(void)
+{
+    return &g_bms_cfg;
+}
+
+void BmsApp_SetCommActive(bool active)
+{
+    g_bms_ctx.comm_active = active;
+}
