@@ -14,17 +14,28 @@ set(BMS_TEMPLATE_CORE_SOURCES
     src/core/bms_algo.c
     src/core/bms_app.c
     src/core/bms_param_codec.c
+    src/policy/bms_policy_protection.c
+    src/policy/bms_policy_balance.c
+    src/policy/bms_policy_soc.c
+    src/policy/bms_policy_soh.c
+    src/policy/bms_policy_power.c
     src/app/bms_scheduler.c
     src/protocol/bms_protocol_sci.c
     src/protocol/bms_protocol_sci_map.c
     src/protocol/bms_protocol_snapshot.c
     src/protocol/bms_identity.c
     src/port/sh367309/bms_afe_sh367309.c
+    src/port/sh367305/bms_afe_sh367305.c
+    src/port/sh3673520/bms_afe_sh3673520.c
+    src/port/bq76940/bms_afe_bq76940.c
 )
 
 set(BMS_TEMPLATE_DEFAULT_PORT_SOURCES
     src/app/bms_board_stub.c
     src/port/sh367309/bms_sh367309_bridge_stub.c
+    src/port/sh367305/bms_sh367305_bridge_stub.c
+    src/port/sh3673520/bms_sh3673520_bridge_stub.c
+    src/port/bq76940/bms_bq76940_bridge_stub.c
 )
 
 set(BMS_TEMPLATE_PROJECT_PORT_SOURCES
@@ -42,8 +53,12 @@ if(BMS_TEMPLATE_BUILD_HOST)
     target_include_directories(bms_template_host PRIVATE
         src/core
         src/app
+        src/policy
         src/protocol
         src/port/sh367309
+        src/port/sh367305
+        src/port/sh3673520
+        src/port/bq76940
     )
 
     target_compile_options(bms_template_host PRIVATE
@@ -61,8 +76,12 @@ add_library(bms_template_core STATIC
 target_include_directories(bms_template_core PUBLIC
     src/core
     src/app
+    src/policy
     src/protocol
     src/port/sh367309
+    src/port/sh367305
+    src/port/sh3673520
+    src/port/bq76940
 )
 
 if(BMS_TEMPLATE_USE_REFERENCE_SH367309)

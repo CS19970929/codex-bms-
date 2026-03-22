@@ -113,7 +113,7 @@ static const BmsAfeOps g_bms_afe_sh367309_ops = {
     BmsAfeSh367309_ClearFaults
 };
 
-void BmsAfe_RegisterBuiltinDrivers(void)
+void BmsAfe_RegisterSh367309(void)
 {
     (void)BmsAfe_Register(BMS_AFE_SH367309, &g_bms_afe_sh367309_ops);
 }

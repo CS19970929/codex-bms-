@@ -1,6 +1,11 @@
 #include "bms_app.h"
 #include "bms_afe.h"
 #include "bms_algo.h"
+#include "bms_policy_balance.h"
+#include "bms_policy_power.h"
+#include "bms_policy_protection.h"
+#include "bms_policy_soc.h"
+#include "bms_policy_soh.h"
 
 #include <string.h>
 
@@ -53,6 +58,7 @@ void BmsApp_Init(BmsAfeType afe_type)
     g_bms_ctx.balance_allowed = true;
     g_bms_ctx.estimator.soc_permille = 500U;
     g_bms_ctx.estimator.soh_permille = 1000U;
+    g_bms_ctx.estimator.learned_capacity_mah = g_bms_cfg.nominal_capacity_mah;
     g_bms_ctx.estimator.coulomb_mah_x100 = (uint32_t)g_bms_cfg.nominal_capacity_mah * 50U;
 
     BmsAfe_RegisterBuiltinDrivers();
@@ -80,10 +86,10 @@ void BmsApp_Task100ms(void)
         BmsAlgo_RefreshDerivedData(&g_bms_ctx.sample);
     }
 
-    BmsAlgo_EvaluateProtection(&g_bms_ctx, &g_bms_cfg);
+    BmsPolicyProtection_Run(&g_bms_ctx, &g_bms_cfg, 100U);
     BmsAlgo_UpdateRunState(&g_bms_ctx);
 
-    g_bms_ctx.power_state = BmsAlgo_DecidePowerState(&g_bms_ctx, &g_bms_cfg);
+    g_bms_ctx.power_state = BmsPolicyPower_Decide(&g_bms_ctx, &g_bms_cfg);
     g_bms_ctx.actuator.power_state = g_bms_ctx.power_state;
 
     (void)BmsAfe_SetChargeEnable(g_bms_ctx.actuator.chg_enable);
@@ -93,15 +99,15 @@ void BmsApp_Task100ms(void)
 
 void BmsApp_Task500ms(void)
 {
-    g_bms_ctx.actuator.balance_mask = BmsAlgo_BuildBalanceMask(&g_bms_ctx, &g_bms_cfg);
+    g_bms_ctx.actuator.balance_mask = BmsPolicyBalance_BuildMask(&g_bms_ctx, &g_bms_cfg, 500U);
     (void)BmsAfe_SetBalanceMask(g_bms_ctx.actuator.balance_mask);
-    BmsAlgo_UpdateSoc(&g_bms_ctx, &g_bms_cfg, 500U);
+    BmsPolicySoc_Update(&g_bms_ctx, &g_bms_cfg, 500U);
 }
 
 void BmsApp_Task1s(void)
 {
     g_bms_ctx.uptime_s++;
-    BmsAlgo_UpdateSoh(&g_bms_ctx, &g_bms_cfg);
+    BmsPolicySoh_Update(&g_bms_ctx, &g_bms_cfg);
 }
 
 const BmsContext *BmsApp_GetContext(void)

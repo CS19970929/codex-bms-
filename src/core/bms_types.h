@@ -51,6 +51,12 @@ typedef struct
 
 typedef struct
 {
+    uint16_t trip_ms;
+    uint16_t release_ms;
+} BmsDebounceCounter;
+
+typedef struct
+{
     uint8_t cell_count;
     uint8_t temp_count;
     uint16_t cell_mv[BMS_MAX_CELLS];
@@ -98,6 +104,16 @@ typedef struct
     uint32_t design_capacity_mah;
     uint32_t soh_learn_floor_mah;
     uint16_t current_deadband_ma;
+    uint16_t fault_trip_delay_ms;
+    uint16_t fault_release_delay_ms;
+    uint16_t balance_min_rest_s;
+    uint16_t balance_max_on_s;
+    uint16_t balance_min_off_s;
+    uint16_t soc_ocv_rest_s;
+    uint16_t soc_full_anchor_mv;
+    uint16_t soc_empty_anchor_mv;
+    uint16_t soc_relax_blend_permille;
+    uint16_t sleep_current_th_ma;
 } BmsConfig;
 
 typedef struct
@@ -108,7 +124,35 @@ typedef struct
     uint32_t throughput_mah;
     uint32_t cycle_count_x100;
     uint32_t rest_seconds;
+    uint32_t rest_ms;
+    uint32_t learned_capacity_mah;
+    uint32_t discharge_mah_x100_since_full;
+    uint16_t ocv_soc_permille;
+    bool full_anchor_seen;
+    bool empty_anchor_seen;
 } BmsEstimator;
+
+typedef struct
+{
+    BmsDebounceCounter cell_ov;
+    BmsDebounceCounter cell_uv;
+    BmsDebounceCounter chg_oc;
+    BmsDebounceCounter dsg_oc;
+    BmsDebounceCounter short_circuit;
+    BmsDebounceCounter chg_ot;
+    BmsDebounceCounter chg_ut;
+    BmsDebounceCounter dsg_ot;
+    BmsDebounceCounter dsg_ut;
+    BmsDebounceCounter sensor_fault;
+    BmsDebounceCounter afe_comm_lost;
+} BmsProtectionRuntime;
+
+typedef struct
+{
+    uint32_t last_mask;
+    uint32_t active_ms;
+    uint32_t cooldown_ms;
+} BmsBalanceRuntime;
 
 typedef struct
 {
@@ -119,6 +163,8 @@ typedef struct
     BmsFaultBits faults;
     BmsActuatorState actuator;
     BmsEstimator estimator;
+    BmsProtectionRuntime protection_rt;
+    BmsBalanceRuntime balance_rt;
     uint32_t uptime_s;
     uint16_t idle_seconds;
     uint16_t quiet_seconds;

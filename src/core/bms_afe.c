@@ -1,5 +1,10 @@
 #include "bms_afe.h"
 
+void BmsAfe_RegisterSh367305(void);
+void BmsAfe_RegisterSh367309(void);
+void BmsAfe_RegisterSh3673520(void);
+void BmsAfe_RegisterBq76940(void);
+
 static const BmsAfeOps *g_bms_afe_registry[BMS_AFE_BQ76940 + 1];
 static const BmsAfeOps *g_bms_afe_active_ops;
 
@@ -81,4 +86,12 @@ bool BmsAfe_ClearFaults(void)
 {
     return (g_bms_afe_active_ops != 0) && g_bms_afe_active_ops->clear_faults &&
            g_bms_afe_active_ops->clear_faults();
+}
+
+void BmsAfe_RegisterBuiltinDrivers(void)
+{
+    BmsAfe_RegisterSh367305();
+    BmsAfe_RegisterSh367309();
+    BmsAfe_RegisterSh3673520();
+    BmsAfe_RegisterBq76940();
 }
