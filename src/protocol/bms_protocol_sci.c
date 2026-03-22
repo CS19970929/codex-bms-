@@ -1,5 +1,6 @@
 #include "bms_protocol_sci.h"
 #include "bms_param_codec.h"
+#include "bms_identity.h"
 #include "bms_protocol_sci_map.h"
 #include "bms_protocol_snapshot.h"
 
@@ -144,6 +145,36 @@ static bool BmsProtocolSci_ReadOtherPage(const BmsConfig *cfg, const BmsSciReadR
     return true;
 }
 
+static bool BmsProtocolSci_ReadIdentityWord(uint16_t addr, const BmsSciReadRequest *req)
+{
+    BmsIdentity identity;
+    uint16_t i;
+
+    BmsIdentity_GetDefault(&identity);
+
+    for (i = 0U; i < req->reg_count; ++i)
+    {
+        const uint16_t cur_addr = (uint16_t)(addr + i);
+
+        switch (cur_addr)
+        {
+        case BMS_SCI_ADDR_SN_SERIAL_NUM:
+            req->buffer[i] = identity.serial_num_words[0];
+            break;
+        case BMS_SCI_ADDR_SN_HARDWARE_VER:
+            req->buffer[i] = identity.hardware_ver_words[0];
+            break;
+        case BMS_SCI_ADDR_SN_SOFTWARE_VER:
+            req->buffer[i] = identity.software_ver_words[0];
+            break;
+        default:
+            return false;
+        }
+    }
+
+    return true;
+}
+
 bool BmsProtocolSci_Read(const BmsContext *ctx, const BmsSciReadRequest *req)
 {
     return BmsProtocolSci_ReadWithConfig(ctx, 0, req);
@@ -179,6 +210,12 @@ bool BmsProtocolSci_ReadWithConfig(const BmsContext *ctx, const BmsConfig *cfg, 
     if ((cfg != 0) && BmsSciMap_IsOtherPage(req->start_addr))
     {
         return BmsProtocolSci_ReadOtherPage(cfg, req);
+    }
+
+    if ((req->start_addr >= BMS_SCI_ADDR_SN_SERIAL_NUM) &&
+        (req->start_addr <= BMS_SCI_ADDR_SN_SOFTWARE_VER))
+    {
+        return BmsProtocolSci_ReadIdentityWord(req->start_addr, req);
     }
 
     return false;

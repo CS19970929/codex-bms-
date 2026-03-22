@@ -18,6 +18,7 @@ set(BMS_TEMPLATE_CORE_SOURCES
     src/protocol/bms_protocol_sci.c
     src/protocol/bms_protocol_sci_map.c
     src/protocol/bms_protocol_snapshot.c
+    src/protocol/bms_identity.c
     src/port/sh367309/bms_afe_sh367309.c
 )
 
