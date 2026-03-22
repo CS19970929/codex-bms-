@@ -75,7 +75,8 @@ static void Test_SocSohShouldConverge(void)
     assert(ctx.estimator.soc_permille == 1000U);
 
     ctx.sample.charger_present = false;
-    ctx.sample.current_ma = -1000;
+    ctx.sample.current_ma = -300;
+    ctx.sample.cell_max_mv = (uint16_t)(cfg.soc_empty_anchor_mv + 20U);
     ctx.sample.cell_min_mv = cfg.soc_empty_anchor_mv;
     BmsPolicySoc_Update(&ctx, &cfg, 500U);
     assert(ctx.estimator.soc_permille == 0U);
@@ -180,11 +181,19 @@ static void Test_FaultSeverityShouldClassify(void)
 
     ctx.faults.short_circuit = true;
     BmsPolicyProtection_Run(&ctx, &cfg, 100U);
+    ctx.faults.short_circuit = true;
+    BmsPolicyProtection_Run(&ctx, &cfg, 100U);
+    ctx.faults.short_circuit = true;
+    BmsPolicyProtection_Run(&ctx, &cfg, 100U);
     assert(ctx.fault_level == BMS_FAULT_LEVEL_LATCH);
     assert(ctx.manual_recovery_required);
 
     memset(&ctx, 0, sizeof(ctx));
     ctx.sample.valid = false;
+    ctx.faults.afe_comm_lost = true;
+    BmsPolicyProtection_Run(&ctx, &cfg, 100U);
+    ctx.faults.afe_comm_lost = true;
+    BmsPolicyProtection_Run(&ctx, &cfg, 100U);
     ctx.faults.afe_comm_lost = true;
     BmsPolicyProtection_Run(&ctx, &cfg, 100U);
     assert(ctx.fault_level == BMS_FAULT_LEVEL_FATAL);
@@ -201,6 +210,86 @@ static void Test_FlashBackendShouldExposeLayout(void)
     assert(layout->page_size != 0U);
 }
 
+static void Test_SocShouldUseChemistrySpecificOcv(void)
+{
+    BmsContext lfp_ctx;
+    BmsContext ncm_ctx;
+    BmsConfig lfp_cfg = BMS_DEFAULT_CONFIG;
+    BmsConfig ncm_cfg = BMS_DEFAULT_CONFIG;
+
+    memset(&lfp_ctx, 0, sizeof(lfp_ctx));
+    memset(&ncm_ctx, 0, sizeof(ncm_ctx));
+    lfp_cfg.cell_ov_th_mv = 3800U;
+
+    lfp_ctx.sample.valid = true;
+    lfp_ctx.sample.cell_count = 16U;
+    lfp_ctx.sample.cell_min_mv = 3400U;
+    lfp_ctx.sample.cell_max_mv = 3400U;
+    lfp_ctx.estimator.learned_capacity_mah = lfp_cfg.nominal_capacity_mah;
+    lfp_ctx.estimator.coulomb_mah_x100 = (uint32_t)lfp_cfg.nominal_capacity_mah * 50U;
+    lfp_ctx.estimator.rest_seconds = lfp_cfg.soc_ocv_rest_s;
+    lfp_ctx.estimator.rest_ms = (uint32_t)lfp_cfg.soc_ocv_rest_s * 1000U;
+
+    ncm_ctx = lfp_ctx;
+    ncm_cfg.cell_ov_th_mv = 4250U;
+    ncm_cfg.soc_relax_blend_permille = 800U;
+
+    BmsPolicySoc_Update(&lfp_ctx, &lfp_cfg, 500U);
+    BmsPolicySoc_Update(&ncm_ctx, &ncm_cfg, 500U);
+    assert(lfp_ctx.estimator.soc_permille != ncm_ctx.estimator.soc_permille);
+}
+
+static void Test_SohShouldRejectInvalidLearningWindow(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    uint32_t previous_capacity;
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.sample.valid = true;
+    ctx.sample.temp_count = 1U;
+    ctx.sample.temp_dC[0] = 600;
+    ctx.sample.current_ma = -3000;
+    ctx.estimator.learned_capacity_mah = cfg.nominal_capacity_mah;
+    ctx.estimator.full_anchor_seen = true;
+    ctx.estimator.empty_anchor_seen = true;
+    ctx.estimator.discharge_mah_x100_since_full = (uint32_t)cfg.nominal_capacity_mah * 100U;
+    previous_capacity = ctx.estimator.learned_capacity_mah;
+
+    BmsPolicySoh_Update(&ctx, &cfg);
+    assert(ctx.estimator.learned_capacity_mah == previous_capacity);
+}
+
+static void Test_BalanceShouldLimitParallelCells(void)
+{
+    BmsContext ctx;
+    BmsConfig cfg = BMS_DEFAULT_CONFIG;
+    uint32_t mask;
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.balance_allowed = true;
+    ctx.power_state = BMS_POWER_ACTIVE;
+    ctx.sample.valid = true;
+    ctx.sample.cell_count = 6U;
+    ctx.sample.temp_count = 1U;
+    ctx.sample.temp_dC[0] = 250;
+    ctx.sample.pack_mv = 21000U;
+    ctx.sample.cell_min_mv = 3450U;
+    ctx.sample.cell_delta_mv = 60U;
+    ctx.sample.cell_mv[0] = 3550U;
+    ctx.sample.cell_mv[1] = 3540U;
+    ctx.sample.cell_mv[2] = 3535U;
+    ctx.sample.cell_mv[3] = 3450U;
+    ctx.sample.cell_mv[4] = 3460U;
+    ctx.sample.cell_mv[5] = 3465U;
+    ctx.estimator.rest_seconds = cfg.balance_min_rest_s;
+
+    mask = BmsPolicyBalance_BuildMask(&ctx, &cfg, 500U);
+    assert(mask != 0U);
+    assert((mask & (mask - 1U)) != 0U);
+    assert((mask & (mask - 1U) & ((mask & (mask - 1U)) - 1U)) == 0U);
+}
+
 int main(void)
 {
     Test_ProtectionShouldTripCellOv();
@@ -212,5 +301,8 @@ int main(void)
     Test_ParamProfileShouldProvideVariants();
     Test_FaultSeverityShouldClassify();
     Test_FlashBackendShouldExposeLayout();
+    Test_SocShouldUseChemistrySpecificOcv();
+    Test_SohShouldRejectInvalidLearningWindow();
+    Test_BalanceShouldLimitParallelCells();
     return 0;
 }
